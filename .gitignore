@@ -1,0 +1,15 @@
+# Local runtime data, reports, and temporary test output
+.c-drive-cleanup/
+.c-drive-cleaner-ui-data/
+.c-drive-cleaner-ui-test*/
+.ui-*/
+.ui-test/
+
+# Logs and build scratch
+*.log
+*.rsp
+__pycache__/
+*.pyc
+
+# Archives are distributed through GitHub Releases
+*.zip
