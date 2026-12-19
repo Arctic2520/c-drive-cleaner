@@ -188,6 +188,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-c-drive-cleanu
 
 设计时调研了 2026-12-17 时点的多个开源 Agent Skill，重点参考了它们的安全模型与工程取舍（不是照搬代码）。详见 [references/sources.md](references/sources.md)。
 
-2026-12-19 的桌面版 v0.2.0 优化另参考了 [LightC v2.20.0](https://github.com/Chunyu33/light-c/releases/tag/v2.20.0) 的产品思路。它使用自定义 **LightC Source Available License v1.0**（source-available，不是 OSI 开源），所以本项目没有复制其代码、素材、文案或品牌，只独立实现了兼容的安全缓存思路；评审摘要见 [docs/lightc-review.md](https://github.com/Arctic2520/c-drive-cleaner/blob/main/docs/lightc-review.md)。
-
 本技能自身原创代码采用 MIT License；第三方项目名称与思路仅作来源说明，不包含其代码或商标授权。

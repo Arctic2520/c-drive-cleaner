@@ -213,10 +213,9 @@ function Get-CleanupCatalog {
     )
 
     # --- AI developer tool caches (caution) ---------------------------------
-    # Prompted by LightC's AI-tool cleanup idea, independently implemented for
-    # this project's built-in allowlist. Only clearly named cache/log folders
-    # are used as roots. Settings, credentials, sessions, histories, backups,
-    # extensions and worktrees are never included.
+    # Built-in allowlist entries for AI developer tools. Only clearly named
+    # cache/log folders are used as roots. Settings, credentials, sessions,
+    # histories, backups, extensions and worktrees are never included.
     $electronCacheDirs = @(
         'Cache', 'CachedData', 'CachedExtensionVSIXs', 'CachedProfilesData',
         'CachedExtensions', 'Code Cache', 'Crashpad', 'DawnGraphiteCache',

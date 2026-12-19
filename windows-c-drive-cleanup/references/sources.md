@@ -66,9 +66,3 @@
 - [360 安全技能中心：c-cleaner](https://skillhub.360.com/skills/c-cleaner)
 - [360 安全技能中心：Win Disk Cleaner](https://skillhub.360.com/skills/guge0/win-disk-cleaner)
 - [Skills.sh 安全审计页：pengggxp/skills/windows-c-drive-cleanup](https://www.skills.sh/pengggxp/skills/windows-c-drive-cleanup/security/agent-trust-hub)（另一条同类 skill 的第三方审计，仅供参考）
-
-## 补充：非开源产品参考（2026-12-19）
-
-[Chunyu33/light-c v2.20.0](https://github.com/Chunyu33/light-c/releases/tag/v2.20.0) 是桌面版 v0.2.0 的产品体验参考（例如 AI 工具缓存、扫描取消/计时、单实例）。它采用自定义的 **LightC Source Available License v1.0**，**不是 OSI 认可的开源许可证**；GitHub 将其许可证标为 `Other` / `NOASSERTION`。按该许可证，未经书面许可不得再分发修改版或编译产物，也不得商业化或使用其品牌为修改版背书。
-
-因此本技能只借鉴不受版权保护的产品思路：没有复制 LightC 的源代码、素材、文案或品牌，也没有分发其修改版。新增的 AI 工具缓存目标、路径守卫、测试与文档均为本仓库独立实现和应用；评审摘要见仓库 `docs/lightc-review.md`。本技能自身仍以 MIT 发布。

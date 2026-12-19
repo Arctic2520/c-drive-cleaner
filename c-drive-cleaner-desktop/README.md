@@ -18,7 +18,7 @@
 
 1. 双击 **`C盘清理.exe`**。免安装、免管理员权限即可启动。
 2. 启动后自动做一次 **快速只读扫描**（通常几秒到十几秒）。扫描加载态会显示已用时；只读扫描 / 深度盘点可以随时点「取消扫描」，取消不会修改任何文件。
-3. 在“清理建议”中勾选你确认的项目，点击右下角 **预览清理**。
+3. 在“清理建议”中勾选你确认的项目，或用右侧 **操作面板** 的选择安全档 / 筛选 / 搜索；点击**预览清理**。
 4. 如果有谨慎档项目，会先弹出代价确认；随后出现 **清理预览**，此时仍未删除任何文件。
 5. 在预览中核对项目、文件数和预计大小后，点击橙色的 **确认清理** 才会真正删除。
 6. 查看结果：可用空间前后读数、已删文件数 / 逻辑大小、失败与跳过情况。点击“完成”后自动重新扫描。
@@ -31,12 +31,17 @@
 - **完整报告**：在默认 Markdown 查看器里打开本次扫描的完整报告；**重新扫描**：重新做快速只读扫描。
 - **空间盘点**（左侧导航）：额外做一次顶层目录 + 大文件 Top 8 的只读盘点。首次冷缓存可能需要几分钟（本机实测约 5 分钟），之后通常会快很多。该页只展示占用，不提供一键删除大文件。
 - **AI 工具缓存**：独立分组，包含 Cursor、Trae、Windsurf、Antigravity、Qoder、Devin、Kiro、WorkBuddy、Claude Code、Codex、DeepSeek Harness 共 11 个谨慎档目标。只清缓存、旧日志、临时数据与安装包缓存等明确目录；对应工具正在运行时该卡片会自动禁用。它不会碰会话、项目、记忆、附件、设置、扩展本体、备份、工作树或登录凭据。
+- **右侧操作面板 — 已选项目**：实时显示已选数量、预计大小和已选名称；可直接“选择安全档”或“清空选择”。
+- **右侧操作面板 — 筛选视图**：搜索名称 / ID / 说明；按“全部 / 安全档 / AI 缓存 / 其他谨慎”过滤；显示 `显示 N / 总数 项`，无匹配时可一键清除筛选。筛选只影响显示，不改变已选项。
+- **右侧操作面板 — 文件年龄阈值**：可选 7 / 14 / 30 天，默认 7 天；选择后自动重新扫描、清空上一轮选择，并把设置保存到数据目录的 `ui-settings.txt`。
+- **右侧操作面板 — 快捷操作**：开始空间盘点、打开当前扫描目录、复制只读扫描摘要到剪贴板。
 
 程序不会自动清理任何项目。即使全部是“安全档”，也必须由你勾选、预览并再次点击确认。
 
 ## 界面设计
 
 - **顶部仪表**：环形占用条、C 盘可用 / 已用容量、空间健康提示（“空间充足”“需要留意”“空间偏紧”）、安全档 / 谨慎档 / 仅报告大项的预估。
+- **右侧操作面板**：选择 / 筛选 / 搜索 / 年龄阈值 / 快捷操作集中在一栏，实时反映当前选择和扫描状态。
 - **候选卡片**：安全档、AI 工具缓存、其他谨慎档清晰分组；每项显示名称、ID、档位徽章、风险说明、代价、符合条件的文件数、预计可清理逻辑大小与总占用；整张卡片可点击切换选中状态。
 - **谨慎档确认**：仅当选择中包含谨慎档时出现，逐项复述代价（重新下载、先退出应用等），确认后才进入只读预览。
 - **清理预览**：列出每个项目符合年龄条件的文件数与大小；主按钮只有在有可清理文件时才可用。
@@ -47,7 +52,7 @@
 
 ## 数据与隐私
 
-- 默认数据目录：`%LOCALAPPDATA%\CDriveCleaner\scans\<时间戳>\`。每次扫描写入 `report.md` 和 `scan.json`；预览/清理写入 `cleanup-preview-*.json` / `cleanup-result-*.json` 等结果与日志。
+- 默认数据目录：`%LOCALAPPDATA%\CDriveCleaner\scans\<时间戳>\`。每次扫描写入 `report.md` 和 `scan.json`；预览/清理写入 `cleanup-preview-*.json` / `cleanup-result-*.json` 等结果与日志。`ui-settings.txt` 保存年龄阈值选择。
 - 可用环境变量 `CDRIVE_CLEANER_DATA` 覆盖数据目录（便携测试/隔离运行）。
 - 无网络调用；完整文件路径只留在本机报告里，界面只展示任务所需的项目名称/路径。
 - 不写注册表、不装服务、不创建开机启动项；删除软件目录即可卸载。
@@ -68,7 +73,7 @@
 
 ## 技术实现
 
-- C# 5 / WPF / .NET Framework 4.8（Windows 自带）；`C盘清理.exe` 约 163 KB，XAML 作为嵌入资源。
+- C# 5 / WPF / .NET Framework 4.8（Windows 自带）；`C盘清理.exe` 约 191 KB，XAML 作为嵌入资源。
 - 源码：
   - `src/Program.cs`：启动、加载 XAML、崩溃日志。
   - `src/Models.cs`：数据模型、JSON 解析、候选卡片 ViewModel。
@@ -83,7 +88,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 `build.ps1` 直接调用系统自带的 .NET Framework `csc.exe`，不需要 Visual Studio、.NET SDK 或 Node。运行程序也不需要 Python；Python 仅用于重新生成图标。
 
-界面通过 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` 子进程调用 `engine` 脚本，并读取 `scan.json` / `cleanup-*.json` 更新视图。扫描、预览、清理和盘点期间 UI 不会卡死；扫描进行中可用 UI 计时器显示耗时并终止只读 PowerShell 进程；清理进行中会拦截关闭窗口，避免留下半途状态。`Program.cs` 用命名互斥量保证单实例，并激活已有窗口。
+界面通过 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` 子进程调用 `engine` 脚本，并读取 `scan.json` / `cleanup-*.json` 更新视图。扫描、预览、清理和盘点期间 UI 不会卡死；扫描进行中可用 UI 计时器显示耗时并终止只读 PowerShell 进程；清理进行中会拦截关闭窗口，避免留下半途状态。`Program.cs` 用命名互斥量保证单实例，并激活已有窗口。右栏筛选通过三个 `ListCollectionView` 共享同一批 ViewModel，所以过滤不会改变已选项或统计数据。
 
 ## 已验证
 
@@ -99,6 +104,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
   - “空间盘点”空态、加载态、结果页（真实 325 秒，即 5 分 25 秒首次冷缓存盘点）均正常显示；
   - 取消只读深度盘点：计时递增、取消后回到原页面、没有新增 `scan.json`、未完成输出目录被清理、没有删除任何文件；
   - 重复启动只保留一个窗口；扫描完成后概览显示本次耗时。
+  - 右侧操作面板：筛选安全档 / AI 缓存 / 其他谨慎分别显示 4 / 11 / 6 项（全部 21 项），搜索 `cursor` 显示 1 / 21 项，空结果可一键清除；筛选期间已选项保持；选择安全档后右栏正确显示名称与预计大小。
+  - 年龄阈值：切到 14 天自动重扫，候选安全档 4→2 项；切回 7 天恢复 4 项，`ui-settings.txt` 为 7；扫描 JSON 的 `MinimumAgeDays` 与选择一致。
+  - 筛选后的 Cursor 缓存选择 / 谨慎档代价确认 / 只读预览 / 返回重选正常；取消由右栏启动的深度盘点正常。
 - 真实环境做过只读扫描与预览；没有真实用户文件被删除。
 
 > 测试记录：开发期间一次自动化脚本误触发了真实环境的“确认清理”路径；由于测试子进程继承 DSH 沙箱的写限制，287 个符合条件文件的删除全部失败，`TotalDeletedFiles = 0`、`TotalDeletedBytes = 0`，随后复查扫描的候选量未变。此后清理测试只在隔离的假 `LOCALAPPDATA` 环境中进行，正常单个 UI 操作未再复现误触发。
@@ -126,5 +134,3 @@ c-drive-cleaner-desktop/
 ## 许可
 
 MIT。界面与桌面外壳为本项目原创；清理引擎来自同仓库的 [windows-c-drive-cleanup](../windows-c-drive-cleanup/) Skill，早期参考的开源方案见 [sources.md](../windows-c-drive-cleanup/references/sources.md)。
-
-本轮产品体验还参考了 [LightC v2.20.0](https://github.com/Chunyu33/light-c/releases/tag/v2.20.0)。它采用自定义的 **LightC Source Available License v1.0**（source-available，不是 OSI 开源）；本项目没有复制其代码、素材、文案或品牌，只独立实现了产品思路。详见 [docs/lightc-review.md](../docs/lightc-review.md)。

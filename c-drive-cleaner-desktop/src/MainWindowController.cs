@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -53,6 +54,7 @@ namespace CDriveCleaner
         private readonly ObservableCollection<CandidateVm> _safeVms = new ObservableCollection<CandidateVm>();
         private readonly ObservableCollection<CandidateVm> _cautionVms = new ObservableCollection<CandidateVm>();
         private readonly ObservableCollection<CandidateVm> _aiVms = new ObservableCollection<CandidateVm>();
+        private ListCollectionView _safeView, _cautionView, _aiView;
 
         private ScanInfo _lastScan;
         private string _lastScanDir;
@@ -64,6 +66,10 @@ namespace CDriveCleaner
         private string _operationKind = "";
         private bool _retryInventory;
         private bool _cancelRequested;
+        private string _candidateFilter = "all";
+        private string _searchText = "";
+        private string _candidateSummaryBase = "";
+        private int _minimumAgeDays = 7;
         private Process _activeProcess;
         private DispatcherTimer _busyTimer;
         private DateTime _busyStartedUtc;
@@ -87,6 +93,13 @@ namespace CDriveCleaner
         private ItemsControl _listSafe, _listCaution, _listAi;
         private Border _noCandidatesPanel;
         private TextBlock _txtSelectionCount, _txtSelectionBytes;
+        private Border _filterEmptyPanel;
+        private TextBox _txtSearch;
+        private TextBlock _txtSearchHint;
+        private RadioButton _filterAll, _filterSafe, _filterAi, _filterOther, _age7, _age14, _age30;
+        private TextBlock _txtRailSelectionCount, _txtRailSelectionBytes, _txtRailSelectedNames;
+        private TextBlock _txtRailFilterCount, _txtAgeInfo;
+        private Button _btnFilterClear, _btnRailInventory, _btnRailOpenFolder, _btnRailCopySummary;
 
         // Inventory page
         private Button _btnInventoryScan, _btnStartInventory;
@@ -126,7 +139,9 @@ namespace CDriveCleaner
                 _dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CDriveCleaner");
             }
 
+            _minimumAgeDays = LoadMinimumAgeDays();
             BindControls();
+            ApplyAgeThresholdToControls();
             WireEvents();
         }
 
@@ -179,8 +194,27 @@ namespace CDriveCleaner
             _listCaution = Find<ItemsControl>("ListCaution");
             _listAi = Find<ItemsControl>("ListAi");
             _noCandidatesPanel = Find<Border>("NoCandidatesPanel");
+            _filterEmptyPanel = Find<Border>("FilterEmptyPanel");
             _txtSelectionCount = Find<TextBlock>("TxtSelectionCount");
             _txtSelectionBytes = Find<TextBlock>("TxtSelectionBytes");
+            _txtSearch = Find<TextBox>("TxtSearch");
+            _txtSearchHint = Find<TextBlock>("TxtSearchHint");
+            _filterAll = Find<RadioButton>("FilterAll");
+            _filterSafe = Find<RadioButton>("FilterSafe");
+            _filterAi = Find<RadioButton>("FilterAi");
+            _filterOther = Find<RadioButton>("FilterOther");
+            _age7 = Find<RadioButton>("Age7");
+            _age14 = Find<RadioButton>("Age14");
+            _age30 = Find<RadioButton>("Age30");
+            _txtRailSelectionCount = Find<TextBlock>("TxtRailSelectionCount");
+            _txtRailSelectionBytes = Find<TextBlock>("TxtRailSelectionBytes");
+            _txtRailSelectedNames = Find<TextBlock>("TxtRailSelectedNames");
+            _txtRailFilterCount = Find<TextBlock>("TxtRailFilterCount");
+            _txtAgeInfo = Find<TextBlock>("TxtAgeInfo");
+            _btnFilterClear = Find<Button>("BtnClearFilter");
+            _btnRailInventory = Find<Button>("BtnRailInventory");
+            _btnRailOpenFolder = Find<Button>("BtnRailOpenFolder");
+            _btnRailCopySummary = Find<Button>("BtnRailCopySummary");
 
             _btnInventoryScan = Find<Button>("BtnInventoryScan");
             _btnStartInventory = Find<Button>("BtnStartInventory");
@@ -216,10 +250,19 @@ namespace CDriveCleaner
             _btnDlgPrimary = Find<Button>("BtnDlgPrimary");
             _btnDlgSecondary = Find<Button>("BtnDlgSecondary");
 
-            _listSafe.ItemsSource = _safeVms;
-            _listCaution.ItemsSource = _cautionVms;
-            _listAi.ItemsSource = _aiVms;
+            _safeView = new ListCollectionView(_safeVms);
+            _cautionView = new ListCollectionView(_cautionVms);
+            _aiView = new ListCollectionView(_aiVms);
+            _safeView.Filter = CandidatePassesViewFilter;
+            _cautionView.Filter = CandidatePassesViewFilter;
+            _aiView.Filter = CandidatePassesViewFilter;
+            _listSafe.ItemsSource = _safeView;
+            _listCaution.ItemsSource = _cautionView;
+            _listAi.ItemsSource = _aiView;
             _btnOpenReport.IsEnabled = false;
+            _btnRailOpenFolder.IsEnabled = false;
+            _btnRailCopySummary.IsEnabled = false;
+            _btnRailInventory.IsEnabled = true;
         }
 
         private void WireEvents()
@@ -252,6 +295,23 @@ namespace CDriveCleaner
             _btnStartInventory.Click += async delegate { if (_busy) { return; } await StartScanAsync(true); };
             _btnStateRetry.Click += async delegate { await StartScanAsync(_retryInventory); };
             _btnStateCancel.Click += OnCancelScanClick;
+            _txtSearch.TextChanged += delegate
+            {
+                _searchText = _txtSearch.Text ?? "";
+                _txtSearchHint.Visibility = _searchText.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                RefreshCandidateViews();
+            };
+            _filterAll.Checked += delegate { SetCandidateFilter("all"); };
+            _filterSafe.Checked += delegate { SetCandidateFilter("safe"); };
+            _filterAi.Checked += delegate { SetCandidateFilter("ai"); };
+            _filterOther.Checked += delegate { SetCandidateFilter("other"); };
+            _age7.Checked += async delegate { await ChangeAgeThresholdAsync(7); };
+            _age14.Checked += async delegate { await ChangeAgeThresholdAsync(14); };
+            _age30.Checked += async delegate { await ChangeAgeThresholdAsync(30); };
+            _btnFilterClear.Click += delegate { ResetCandidateFilters(); };
+            _btnRailInventory.Click += async delegate { if (_busy) { return; } await StartScanAsync(true); };
+            _btnRailOpenFolder.Click += delegate { OpenLastScanFolder(); };
+            _btnRailCopySummary.Click += delegate { CopyScanSummary(); };
             _btnDlgPrimary.PreviewMouseLeftButtonDown += delegate { DebugLog("BtnDlgPrimary.PreviewMouseLeftButtonDown"); };
             _btnDlgPrimary.PreviewKeyDown += delegate { DebugLog("BtnDlgPrimary.PreviewKeyDown"); };
             _btnDlgPrimary.Click += delegate
@@ -339,7 +399,8 @@ namespace CDriveCleaner
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
                 outDir = Path.Combine(_dataRoot, "scans", stamp);
                 Directory.CreateDirectory(outDir);
-                string args = "-OutputDirectory " + Quote(outDir);
+                string args = "-OutputDirectory " + Quote(outDir) + " -MinimumAgeDays " +
+                              _minimumAgeDays.ToString(CultureInfo.InvariantCulture);
                 if (includeInventory) { args += " -Inventory"; }
                 ProcResult r = await RunPsAsync(_scanScript, args);
                 if (_closing) { return; }
@@ -359,9 +420,14 @@ namespace CDriveCleaner
                 ScanInfo scan = ScanInfo.Load(scanJson, Path.Combine(outDir, "report.md"));
                 _lastScan = scan;
                 _lastScanDir = outDir;
+                _minimumAgeDays = scan.MinimumAgeDays;
+                ApplyAgeThresholdToControls();
                 ApplyScan(scan);
                 _txtScanMeta.Text += " · 耗时 " + FormatDuration((DateTime.UtcNow - _busyStartedUtc).TotalSeconds);
                 _btnOpenReport.IsEnabled = true;
+                _btnRailOpenFolder.IsEnabled = true;
+                _btnRailCopySummary.IsEnabled = true;
+                _btnRailCopySummary.Content = "复制扫描摘要";
                 if (includeInventory)
                 {
                     _currentPage = "inventory";
@@ -413,6 +479,9 @@ namespace CDriveCleaner
                 _busyTimer.Tick += OnBusyTimerTick;
             }
             _busyTimer.Start();
+            _age7.IsEnabled = false;
+            _age14.IsEnabled = false;
+            _age30.IsEnabled = false;
             _navClean.IsEnabled = false;
             _navInventory.IsEnabled = false;
         }
@@ -424,6 +493,9 @@ namespace CDriveCleaner
             _operationKind = "";
             _navClean.IsEnabled = true;
             _navInventory.IsEnabled = true;
+            _age7.IsEnabled = true;
+            _age14.IsEnabled = true;
+            _age30.IsEnabled = true;
             _statePanel.Visibility = Visibility.Collapsed;
             StopStateSweep();
             StopBusyTimer();
@@ -609,14 +681,12 @@ namespace CDriveCleaner
             }
 
             _txtAdmin.Text = scan.IsAdministrator ? "管理员权限" : "普通权限";
-            _txtCandidateSummary.Text = safeCount + " 项安全档 · " + cautionCount + " 项谨慎档";
+            _candidateSummaryBase = safeCount + " 项安全档 · " + cautionCount + " 项谨慎档";
             _txtSafeCountBadge.Text = "可选 " + safeSelectable + " / " + safeCount;
             _txtCautionCountBadge.Text = "可选 " + cautionSelectable + " / " + _cautionVms.Count;
             _txtAiCountBadge.Text = "可选 " + aiSelectable + " / " + _aiVms.Count;
-            _safeSectionVisibility(safeCount);
-            _cautionSectionVisibility(_cautionVms.Count);
-            _aiSectionVisibility(_aiVms.Count);
             _noCandidatesPanel.Visibility = (safeCount + cautionCount == 0) ? Visibility.Visible : Visibility.Collapsed;
+            RefreshCandidateViews();
 
             ApplyVolume(scan);
             UpdateSelectionSummary();
@@ -742,6 +812,23 @@ namespace CDriveCleaner
             foreach (CandidateVm v in selected) { bytes += v.Info.EligibleBytes; }
             _txtSelectionCount.Text = "已选择 " + selected.Count + " 项";
             _txtSelectionBytes.Text = "预计可清理 " + Fmt.Bytes(bytes) + " · 预览前不会删除任何文件";
+            _txtRailSelectionCount.Text = selected.Count + " 项";
+            _txtRailSelectionBytes.Text = "预计可清理 " + Fmt.Bytes(bytes);
+            if (selected.Count == 0)
+            {
+                _txtRailSelectedNames.Text = "尚未选择任何项目";
+                _txtRailSelectedNames.Foreground = Palette.Make("#5F7A98");
+            }
+            else
+            {
+                List<string> names = new List<string>();
+                foreach (CandidateVm v in selected) { names.Add(v.Title); }
+                string joined = String.Join(" · ", names.Take(4).ToArray());
+                if (names.Count > 4) { joined += "  … +" + (names.Count - 4) + " 项"; }
+                _txtRailSelectedNames.Text = joined;
+                _txtRailSelectedNames.Foreground = Palette.Make("#B7D5ED");
+            }
+            _btnRailCopySummary.Content = "复制扫描摘要";
             _btnPreview.IsEnabled = selected.Count > 0 && !_busy;
             _btnClearSelection.IsEnabled = selected.Count > 0 && !_busy;
             _btnSelectSafe.IsEnabled = _safeVms.Any(v => v.Selectable) && !_busy;
@@ -772,6 +859,161 @@ namespace CDriveCleaner
             }
             finally { _suspendSelectionUpdate = false; }
             UpdateSelectionSummary();
+        }
+
+        private bool CandidatePassesViewFilter(object item)
+        {
+            CandidateVm vm = item as CandidateVm;
+            if (vm == null) { return false; }
+            bool categoryMatch;
+            if (_candidateFilter == "safe") { categoryMatch = vm.Tier == "safe"; }
+            else if (_candidateFilter == "ai")
+            {
+                categoryMatch = vm.Tier == "caution" && vm.Info.Category == "AI 工具缓存";
+            }
+            else if (_candidateFilter == "other")
+            {
+                categoryMatch = vm.Tier == "caution" && vm.Info.Category != "AI 工具缓存";
+            }
+            else { categoryMatch = true; }
+            if (!categoryMatch) { return false; }
+            string term = (_searchText ?? "").Trim();
+            if (term.Length == 0) { return true; }
+            string haystack = vm.Title + " " + vm.Id + " " + vm.Description + " " + vm.Tradeoff + " " +
+                              vm.Info.Category;
+            return haystack.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void RefreshCandidateViews()
+        {
+            if (_safeView == null) { return; }
+            _safeView.Refresh();
+            _cautionView.Refresh();
+            _aiView.Refresh();
+            int safeVisible = _safeView.Cast<CandidateVm>().Count();
+            int cautionVisible = _cautionView.Cast<CandidateVm>().Count();
+            int aiVisible = _aiView.Cast<CandidateVm>().Count();
+            int visible = safeVisible + cautionVisible + aiVisible;
+            int total = _safeVms.Count + _cautionVms.Count + _aiVms.Count;
+            _safeSectionVisibility(safeVisible);
+            _cautionSectionVisibility(cautionVisible);
+            _aiSectionVisibility(aiVisible);
+            bool filtered = _candidateFilter != "all" || !String.IsNullOrWhiteSpace(_searchText);
+            _txtCandidateSummary.Text = filtered ? "显示 " + visible + " / " + total + " 项" : _candidateSummaryBase;
+            _txtRailFilterCount.Text = filtered ? "显示 " + visible + " / " + total + " 项" : "全部 " + total + " 项";
+            _filterEmptyPanel.Visibility = (total > 0 && visible == 0) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void SetCandidateFilter(string filter)
+        {
+            if (_candidateFilter == filter) { return; }
+            _candidateFilter = filter;
+            RefreshCandidateViews();
+            DebugLog("Candidate filter: " + filter);
+        }
+
+        private void ResetCandidateFilters()
+        {
+            _candidateFilter = "all";
+            _searchText = "";
+            if (!String.IsNullOrEmpty(_txtSearch.Text)) { _txtSearch.Text = ""; }
+            if (_filterAll.IsChecked != true) { _filterAll.IsChecked = true; }
+            RefreshCandidateViews();
+        }
+
+        private int LoadMinimumAgeDays()
+        {
+            try
+            {
+                string path = Path.Combine(_dataRoot, "ui-settings.txt");
+                if (File.Exists(path))
+                {
+                    int days;
+                    if (Int32.TryParse(File.ReadAllText(path).Trim(), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out days) && (days == 7 || days == 14 || days == 30))
+                    {
+                        return days;
+                    }
+                }
+            }
+            catch { }
+            return 7;
+        }
+
+        private void SaveMinimumAgeDays()
+        {
+            try
+            {
+                Directory.CreateDirectory(_dataRoot);
+                File.WriteAllText(Path.Combine(_dataRoot, "ui-settings.txt"),
+                    _minimumAgeDays.ToString(CultureInfo.InvariantCulture));
+            }
+            catch { }
+        }
+
+        private void ApplyAgeThresholdToControls()
+        {
+            if (_age7 == null) { return; }
+            _age7.IsChecked = _minimumAgeDays == 7;
+            _age14.IsChecked = _minimumAgeDays == 14;
+            _age30.IsChecked = _minimumAgeDays == 30;
+            _txtAgeInfo.Text = "只清理早于 " + _minimumAgeDays + " 天的文件；修改后自动重新扫描。";
+        }
+
+        private async Task ChangeAgeThresholdAsync(int days)
+        {
+            if (_busy) { ApplyAgeThresholdToControls(); return; }
+            if (_minimumAgeDays == days) { return; }
+            _minimumAgeDays = days;
+            SaveMinimumAgeDays();
+            ApplyAgeThresholdToControls();
+            DebugLog("MinimumAgeDays changed to " + days);
+            await StartScanAsync(false);
+        }
+
+        private void OpenLastScanFolder()
+        {
+            if (String.IsNullOrWhiteSpace(_lastScanDir) || !Directory.Exists(_lastScanDir)) { return; }
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + _lastScanDir + "\""));
+            }
+            catch { }
+            DebugLog("OpenLastScanFolder: " + _lastScanDir);
+        }
+
+        private void CopyScanSummary()
+        {
+            if (_lastScan == null) { return; }
+            List<CandidateVm> selected = SelectedCandidates();
+            StringBuilder text = new StringBuilder();
+            text.AppendLine("C 盘清理 · 只读扫描摘要");
+            text.AppendLine("C 盘可用：" + Fmt.Bytes(_lastScan.Volume.FreeBytes) + " / " +
+                            Fmt.Bytes(_lastScan.Volume.TotalBytes));
+            long safeBytes = 0;
+            foreach (CandidateVm v in _safeVms) { safeBytes += v.Info.EligibleBytes; }
+            long cautionBytes = 0;
+            foreach (CandidateVm v in _cautionVms) { cautionBytes += v.Info.EligibleBytes; }
+            foreach (CandidateVm v in _aiVms) { cautionBytes += v.Info.EligibleBytes; }
+            text.AppendLine("安全档：" + _safeVms.Count + " 项 · " + Fmt.Bytes(safeBytes));
+            text.AppendLine("谨慎档：" + (_cautionVms.Count + _aiVms.Count) + " 项 · " + Fmt.Bytes(cautionBytes));
+            text.AppendLine("年龄阈值：仅清理早于 " + _minimumAgeDays + " 天的文件");
+            text.AppendLine("当前已选择：" + selected.Count + " 项");
+            foreach (CandidateVm v in selected)
+            {
+                text.AppendLine("  • " + v.Title + " (" + v.Id + ")  " + Fmt.Bytes(v.Info.EligibleBytes));
+            }
+            text.AppendLine("尚未删除任何文件。");
+            try
+            {
+                Clipboard.SetText(text.ToString());
+                _btnRailCopySummary.Content = "已复制到剪贴板 ✓";
+            }
+            catch
+            {
+                _btnRailCopySummary.Content = "复制失败，请重试";
+            }
+            DebugLog("CopyScanSummary: selected=" + selected.Count);
         }
 
         // ------------------------------------------------------------------

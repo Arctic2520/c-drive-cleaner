@@ -4,7 +4,6 @@
 
 - 新增 11 个谨慎档 AI 工具缓存目标：Claude Code、Codex、DeepSeek Harness、Cursor、Trae、Windsurf、Antigravity、Qoder、Devin、Kiro、WorkBuddy。只清明确列出的缓存/旧日志/安装包缓存子目录，不碰会话、项目、记忆、设置、扩展本体或凭据。
 - 新增针对 AI 缓存目录的安全断言（禁止 sessions / projects / memories / extensions / worktrees / 凭据等路径；Codex 只匹配 previous 运行时）；单元断言增至 170 项。
-- 补充 LightC 产品参考与许可边界文档（仅借鉴产品思路，不复制代码、素材或品牌）。
 
 ## 0.1.0 — 2026-12-17
 
