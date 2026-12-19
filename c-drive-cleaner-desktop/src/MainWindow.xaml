@@ -550,7 +550,7 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
               <StackPanel Margin="12,2,0,0" VerticalAlignment="Center">
-                <TextBlock Text="C 盘清理" Foreground="#F2F9FF" FontSize="18" FontWeight="SemiBold"/>
+                <TextBlock x:Name="BrandTitle" Text="C 盘清理" Foreground="#F2F9FF" FontSize="18" FontWeight="SemiBold"/>
                 <TextBlock Text="SPACE CARE" Foreground="#5F7FA4" FontFamily="Segoe UI" FontSize="9.5"
                            FontWeight="SemiBold" Margin="1,3,0,0"/>
               </StackPanel>
@@ -564,6 +564,8 @@
                          Content="清理建议" IsChecked="True"/>
             <RadioButton x:Name="NavInventory" GroupName="Nav" Style="{StaticResource NavRadioStyle}"
                          Content="空间盘点"/>
+            <RadioButton x:Name="NavSettings" GroupName="Nav" Style="{StaticResource NavRadioStyle}"
+                         Content="设置"/>
 
             <Border Margin="24,26,22,0" Background="#102035" CornerRadius="13" Padding="14,13"
                     BorderBrush="#1B314B" BorderThickness="1">
@@ -580,7 +582,7 @@
           </StackPanel>
 
           <StackPanel Grid.Row="2" Margin="26,0,20,20">
-            <TextBlock Text="v0.3.0 · 只清理白名单缓存" Foreground="#506984" FontSize="10.5"/>
+            <TextBlock Text="v0.4.0 · 只清理白名单缓存" Foreground="#506984" FontSize="10.5"/>
             <TextBlock Text="只清缓存，不碰文档、桌面与下载" Foreground="#506984" FontSize="10.5"
                        TextWrapping="Wrap" Margin="0,5,0,0"/>
           </StackPanel>
@@ -875,10 +877,10 @@
                         </Grid.ColumnDefinitions>
                         <Button x:Name="BtnSelectSafe" Grid.Column="0" Content="选择安全档"
                                 Style="{StaticResource RailButtonStyle}" HorizontalContentAlignment="Center"
-                                Margin="0,0,4,0"/>
+                                Padding="6,8" Margin="0,0,4,0"/>
                         <Button x:Name="BtnClearSelection" Grid.Column="1" Content="清空选择"
                                 Style="{StaticResource RailButtonStyle}" HorizontalContentAlignment="Center"
-                                Margin="4,0,0,0"/>
+                                Padding="6,8" Margin="4,0,0,0"/>
                       </Grid>
                     </StackPanel>
                   </Border>
@@ -1005,7 +1007,7 @@
                   </Border>
                   <TextBlock Text="还没有完整的空间盘点" Foreground="#E6F2FF" FontSize="18"
                              FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,0"/>
-                  <TextBlock Text="扫描 7 天前的缓存只能看到一部分线索。深度盘点会只读遍历 C 盘的顶层目录和大文件，可能需要几分钟（首次会更久）。"
+                  <TextBlock Text="按当前年龄阈值扫描缓存只能看到一部分线索。深度盘点会只读遍历 C 盘的顶层目录和大文件，可能需要几分钟（首次会更久）。"
                              Foreground="#8DA4C0" FontSize="12.5" TextWrapping="Wrap" TextAlignment="Center"
                              LineHeight="21" Margin="0,8,0,0"/>
                   <Button x:Name="BtnStartInventory" Content="开始盘点 C 盘" Style="{StaticResource PrimaryButtonStyle}"
@@ -1050,6 +1052,65 @@
                 </Grid>
               </ScrollViewer>
             </Grid>
+          </Grid>
+
+          <!-- Settings page -->
+          <Grid x:Name="PageSettings" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel>
+              <TextBlock Text="设置" Foreground="#F5F9FF" FontSize="27" FontWeight="Bold"/>
+              <TextBlock Text="界面语言与本地数据" Foreground="#8FA5C0" FontSize="12.5" Margin="0,5,0,0"/>
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Margin="0,16,0,0" Focusable="False">
+              <ScrollViewer.Resources>
+                <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource SlimScrollBarStyle}"/>
+              </ScrollViewer.Resources>
+              <StackPanel>
+                <Border Background="#0F1D31" BorderBrush="#20334D" BorderThickness="1" CornerRadius="16" Padding="20,17">
+                  <StackPanel>
+                    <TextBlock Text="界面语言" Foreground="#E7F3FF" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock Text="选择后立即生效，下次启动仍会使用该语言。" Foreground="#8298B4" FontSize="12"
+                               TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <UniformGrid Columns="2" Margin="0,13,0,0">
+                      <RadioButton x:Name="LangZh" GroupName="UiLanguage" Content="简体中文"
+                                   Style="{StaticResource ChipRadioStyle}" FontSize="14" Padding="16,11" Margin="0,0,5,0"/>
+                      <RadioButton x:Name="LangEn" GroupName="UiLanguage" Content="English"
+                                   Style="{StaticResource ChipRadioStyle}" FontSize="14" Padding="16,11" Margin="5,0,0,0"/>
+                    </UniformGrid>
+                    <TextBlock Text="界面、提示与对话框会切换语言；清理引擎生成的 Markdown 报告仍为简体中文。"
+                               Foreground="#65829F" FontSize="10.5" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Background="#0F1D31" BorderBrush="#20334D" BorderThickness="1" CornerRadius="16"
+                        Padding="20,17" Margin="0,14,0,0">
+                  <StackPanel>
+                    <TextBlock Text="本地数据" Foreground="#E7F3FF" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock Text="扫描报告和界面设置只保存在本机，不会联网或上传。" Foreground="#8298B4" FontSize="12"
+                               TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="TxtDataFolder" Text="" Foreground="#76CFE0" FontFamily="Consolas" FontSize="11"
+                               TextWrapping="Wrap" Margin="0,9,0,0"/>
+                    <Button x:Name="BtnSettingsOpenData" Content="打开数据目录" Style="{StaticResource SecondaryButtonStyle}"
+                            HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Background="#0F1D31" BorderBrush="#20334D" BorderThickness="1" CornerRadius="16"
+                        Padding="20,17" Margin="0,14,0,0">
+                  <StackPanel>
+                    <TextBlock Text="关于" Foreground="#E7F3FF" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock Text="C Drive Cleaner v0.4.0" Foreground="#C5DBF2" FontSize="12"
+                               FontFamily="Segoe UI" FontWeight="SemiBold" Margin="0,7,0,0"/>
+                    <TextBlock Text="只清理白名单内、早于所选年龄阈值的缓存；不会自动删除任何内容。"
+                               Foreground="#8298B4" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
           </Grid>
 
           <!-- Busy / error state -->

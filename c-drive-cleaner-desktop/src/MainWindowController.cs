@@ -37,7 +37,7 @@ namespace CDriveCleaner
         public string HeroLabel = "";
         public string Body = "";
         public string Note = "";
-        public string PrimaryText = "确定";
+        public string PrimaryText = Localization.T("确定");
         public string SecondaryText = "";
         public bool PrimaryEnabled = true;
         public bool UseDanger;
@@ -70,6 +70,7 @@ namespace CDriveCleaner
         private string _searchText = "";
         private string _candidateSummaryBase = "";
         private int _minimumAgeDays = 7;
+        private double _lastScanSeconds = -1;
         private Process _activeProcess;
         private DispatcherTimer _busyTimer;
         private DateTime _busyStartedUtc;
@@ -79,8 +80,9 @@ namespace CDriveCleaner
         // Window chrome and navigation
         private Grid _dragBar;
         private Button _btnClose, _btnMinimize;
-        private RadioButton _navClean, _navInventory;
-        private Grid _pageClean, _pageInventory, _statePanel, _dialogOverlay;
+        private RadioButton _navClean, _navInventory, _navSettings;
+        private TextBlock _brandTitle;
+        private Grid _pageClean, _pageInventory, _pageSettings, _statePanel, _dialogOverlay;
 
         // Overview page
         private Button _btnRescan, _btnOpenReport, _btnSelectSafe, _btnClearSelection, _btnPreview;
@@ -100,6 +102,9 @@ namespace CDriveCleaner
         private TextBlock _txtRailSelectionCount, _txtRailSelectionBytes, _txtRailSelectedNames;
         private TextBlock _txtRailFilterCount, _txtAgeInfo;
         private Button _btnFilterClear, _btnRailInventory, _btnRailOpenFolder, _btnRailCopySummary;
+        private RadioButton _langZh, _langEn;
+        private TextBlock _txtDataFolder;
+        private Button _btnSettingsOpenData;
 
         // Inventory page
         private Button _btnInventoryScan, _btnStartInventory;
@@ -140,7 +145,11 @@ namespace CDriveCleaner
             }
 
             _minimumAgeDays = LoadMinimumAgeDays();
+            Localization.Current = LoadLanguagePreference();
             BindControls();
+            Localization.ApplyStatic(_window);
+            ApplyBrandTypography();
+            ApplyLanguageControls();
             ApplyAgeThresholdToControls();
             WireEvents();
         }
@@ -160,8 +169,11 @@ namespace CDriveCleaner
             _btnMinimize = Find<Button>("BtnMinimize");
             _navClean = Find<RadioButton>("NavClean");
             _navInventory = Find<RadioButton>("NavInventory");
+            _navSettings = Find<RadioButton>("NavSettings");
+            _brandTitle = Find<TextBlock>("BrandTitle");
             _pageClean = Find<Grid>("PageClean");
             _pageInventory = Find<Grid>("PageInventory");
+            _pageSettings = Find<Grid>("PageSettings");
             _statePanel = Find<Grid>("StatePanel");
             _dialogOverlay = Find<Grid>("DialogOverlay");
 
@@ -215,6 +227,11 @@ namespace CDriveCleaner
             _btnRailInventory = Find<Button>("BtnRailInventory");
             _btnRailOpenFolder = Find<Button>("BtnRailOpenFolder");
             _btnRailCopySummary = Find<Button>("BtnRailCopySummary");
+            _langZh = Find<RadioButton>("LangZh");
+            _langEn = Find<RadioButton>("LangEn");
+            _txtDataFolder = Find<TextBlock>("TxtDataFolder");
+            _btnSettingsOpenData = Find<Button>("BtnSettingsOpenData");
+            _txtDataFolder.Text = _dataRoot;
 
             _btnInventoryScan = Find<Button>("BtnInventoryScan");
             _btnStartInventory = Find<Button>("BtnStartInventory");
@@ -282,6 +299,7 @@ namespace CDriveCleaner
             // and keyboard arrow navigation on the radio group.
             _navClean.Checked += async delegate { await SwitchPageAsync("clean"); };
             _navInventory.Checked += async delegate { await SwitchPageAsync("inventory"); };
+            _navSettings.Checked += async delegate { await SwitchPageAsync("settings"); };
             _btnRescan.Click += async delegate { if (_busy) { return; } await StartScanAsync(false); };
             _btnOpenReport.Click += delegate { OpenReport(); };
             _btnSelectSafe.Click += delegate { SelectSafeCandidates(); };
@@ -312,6 +330,9 @@ namespace CDriveCleaner
             _btnRailInventory.Click += async delegate { if (_busy) { return; } await StartScanAsync(true); };
             _btnRailOpenFolder.Click += delegate { OpenLastScanFolder(); };
             _btnRailCopySummary.Click += delegate { CopyScanSummary(); };
+            _langZh.Checked += delegate { ChangeLanguage("zh-CN"); };
+            _langEn.Checked += delegate { ChangeLanguage("en"); };
+            _btnSettingsOpenData.Click += delegate { OpenFolder(_dataRoot); };
             _btnDlgPrimary.PreviewMouseLeftButtonDown += delegate { DebugLog("BtnDlgPrimary.PreviewMouseLeftButtonDown"); };
             _btnDlgPrimary.PreviewKeyDown += delegate { DebugLog("BtnDlgPrimary.PreviewKeyDown"); };
             _btnDlgPrimary.Click += delegate
@@ -349,7 +370,7 @@ namespace CDriveCleaner
             if (_busy && _operationKind == "clean")
             {
                 e.Cancel = true;
-                _txtStateSub.Text = "正在清理已确认的项目，请稍候。完成前请不要关闭窗口。";
+                _txtStateSub.Text = T("正在清理已确认的项目，请稍候。完成前请不要关闭窗口。");
                 return;
             }
             _closing = true;
@@ -379,6 +400,7 @@ namespace CDriveCleaner
             _statePanel.Visibility = Visibility.Collapsed;
             _pageClean.Visibility = _currentPage == "clean" ? Visibility.Visible : Visibility.Collapsed;
             _pageInventory.Visibility = _currentPage == "inventory" ? Visibility.Visible : Visibility.Collapsed;
+            _pageSettings.Visibility = _currentPage == "settings" ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // ------------------------------------------------------------------
@@ -389,10 +411,10 @@ namespace CDriveCleaner
         {
             _retryInventory = includeInventory;
             SetBusy(includeInventory ? "inventory" : "scan",
-                includeInventory ? "正在深度盘点 C 盘…" : "正在只读扫描 C 盘…",
+                includeInventory ? T("正在深度盘点 C 盘…") : T("正在只读扫描 C 盘…"),
                 includeInventory
-                    ? "首次可能需要几分钟，取决于磁盘与文件数量。可随时点「取消扫描」；取消不会修改任何文件。"
-                    : "只读取文件大小与元数据，不会修改任何文件。");
+                    ? T("首次可能需要几分钟，取决于磁盘与文件数量。可随时点「取消扫描」；取消不会修改任何文件。")
+                    : T("只读取文件大小与元数据，不会修改任何文件。"));
             string outDir = null;
             try
             {
@@ -408,13 +430,13 @@ namespace CDriveCleaner
                 {
                     TryRemoveScanDirectory(outDir);
                     ClearBusy();
-                    _txtScanMeta.Text = "已取消扫描 · 未修改任何文件";
+                    _txtScanMeta.Text = T("已取消扫描 · 未修改任何文件");
                     return;
                 }
                 string scanJson = Path.Combine(outDir, "scan.json");
                 if (r.ExitCode != 0 || !File.Exists(scanJson))
                 {
-                    ShowErrorState("扫描没有完成", DescribeError(r, "扫描脚本退出，但没有生成结果文件。"), includeInventory);
+                    ShowErrorState(T("扫描没有完成"), DescribeError(r, T("扫描脚本退出，但没有生成结果文件。")), includeInventory);
                     return;
                 }
                 ScanInfo scan = ScanInfo.Load(scanJson, Path.Combine(outDir, "report.md"));
@@ -422,12 +444,12 @@ namespace CDriveCleaner
                 _lastScanDir = outDir;
                 _minimumAgeDays = scan.MinimumAgeDays;
                 ApplyAgeThresholdToControls();
+                _lastScanSeconds = (DateTime.UtcNow - _busyStartedUtc).TotalSeconds;
                 ApplyScan(scan);
-                _txtScanMeta.Text += " · 耗时 " + FormatDuration((DateTime.UtcNow - _busyStartedUtc).TotalSeconds);
                 _btnOpenReport.IsEnabled = true;
                 _btnRailOpenFolder.IsEnabled = true;
                 _btnRailCopySummary.IsEnabled = true;
-                _btnRailCopySummary.Content = "复制扫描摘要";
+                _btnRailCopySummary.Content = T("复制扫描摘要");
                 if (includeInventory)
                 {
                     _currentPage = "inventory";
@@ -442,9 +464,9 @@ namespace CDriveCleaner
                 {
                     TryRemoveScanDirectory(outDir);
                     ClearBusy();
-                    _txtScanMeta.Text = "已取消扫描 · 未修改任何文件";
+                    _txtScanMeta.Text = T("已取消扫描 · 未修改任何文件");
                 }
-                else if (!_closing) { ShowErrorState("扫描时出现异常", ex.Message, includeInventory); }
+                else if (!_closing) { ShowErrorState(T("扫描时出现异常"), ex.Message, includeInventory); }
             }
         }
 
@@ -472,7 +494,7 @@ namespace CDriveCleaner
             _btnStateCancel.IsEnabled = true;
             _btnStateCancel.Visibility = (kind == "scan" || kind == "inventory") ? Visibility.Visible : Visibility.Collapsed;
             _txtStateElapsed.Visibility = Visibility.Visible;
-            _txtStateElapsed.Text = "已用时 0 秒";
+            _txtStateElapsed.Text = T("已用时 0 秒");
             if (_busyTimer == null)
             {
                 _busyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -524,7 +546,7 @@ namespace CDriveCleaner
         private void OnBusyTimerTick(object sender, EventArgs e)
         {
             if (!_busy) { StopBusyTimer(); return; }
-            _txtStateElapsed.Text = "已用时 " + FormatDuration((DateTime.UtcNow - _busyStartedUtc).TotalSeconds);
+            _txtStateElapsed.Text = F("已用时 {0}", FormatDuration((DateTime.UtcNow - _busyStartedUtc).TotalSeconds));
         }
 
         private void StopBusyTimer()
@@ -538,8 +560,8 @@ namespace CDriveCleaner
             if (!_busy || (_operationKind != "scan" && _operationKind != "inventory")) { return; }
             _cancelRequested = true;
             _btnStateCancel.IsEnabled = false;
-            _txtStateTitle.Text = "正在取消只读扫描…";
-            _txtStateSub.Text = "马上停止扫描；不会修改或删除任何文件。";
+            _txtStateTitle.Text = T("正在取消只读扫描…");
+            _txtStateSub.Text = T("马上停止扫描；不会修改或删除任何文件。");
             try
             {
                 if (_activeProcess != null && !_activeProcess.HasExited) { _activeProcess.Kill(); }
@@ -568,9 +590,9 @@ namespace CDriveCleaner
             int total = (int)Math.Round(seconds);
             if (total >= 60)
             {
-                return (total / 60) + " 分 " + (total % 60) + " 秒";
+                return F("{0} 分 {1} 秒", total / 60, total % 60);
             }
-            return total + " 秒";
+            return F("{0} 秒", total);
         }
 
         private async Task<ProcResult> RunPsAsync(string scriptPath, string arguments)
@@ -614,10 +636,20 @@ namespace CDriveCleaner
             return "\"" + value.Replace("\"", "\\\"") + "\"";
         }
 
+        private static string T(string zh)
+        {
+            return Localization.T(zh);
+        }
+
+        private static string F(string zh, params object[] args)
+        {
+            return Localization.F(zh, args);
+        }
+
         private static string DescribeError(ProcResult r, string fallback)
         {
             string detail = ((r.Error ?? "") + "\n" + (r.Output ?? "")).Trim();
-            if (detail.Length == 0) { detail = fallback + " 退出码：" + r.ExitCode; }
+            if (detail.Length == 0) { detail = F("{0}（退出码：{1}）", fallback, r.ExitCode); }
             if (detail.Length > 1500) { detail = detail.Substring(detail.Length - 1500); }
             return detail;
         }
@@ -655,9 +687,9 @@ namespace CDriveCleaner
             int cautionSelectable = _cautionVms.Count(v => v.Selectable);
             int aiSelectable = _aiVms.Count(v => v.Selectable);
             _txtSafeStat.Text = Fmt.Bytes(safeTotal);
-            _txtSafeCount.Text = safeCount + " 项 · 当前可选 " + safeSelectable + " 项";
+            _txtSafeCount.Text = F("{0} 项 · 当前可选 {1} 项", safeCount, safeSelectable);
             _txtCautionStat.Text = Fmt.Bytes(cautionTotal);
-            _txtCautionCount.Text = cautionCount + " 项 · 当前可选 " + (cautionSelectable + aiSelectable) + " 项";
+            _txtCautionCount.Text = F("{0} 项 · 当前可选 {1} 项", cautionCount, cautionSelectable + aiSelectable);
 
             long manualBytes = 0;
             int manualSized = 0;
@@ -673,22 +705,23 @@ namespace CDriveCleaner
             {
                 _manualStatCard.Visibility = Visibility.Visible;
                 _txtManualStat.Text = Fmt.Bytes(manualBytes);
-                _txtManualCount.Text = manualSized + " 项 · 仅报告";
+                _txtManualCount.Text = F("{0} 项 · 仅报告", manualSized);
             }
             else
             {
                 _manualStatCard.Visibility = Visibility.Collapsed;
             }
 
-            _txtAdmin.Text = scan.IsAdministrator ? "管理员权限" : "普通权限";
-            _candidateSummaryBase = safeCount + " 项安全档 · " + cautionCount + " 项谨慎档";
-            _txtSafeCountBadge.Text = "可选 " + safeSelectable + " / " + safeCount;
-            _txtCautionCountBadge.Text = "可选 " + cautionSelectable + " / " + _cautionVms.Count;
-            _txtAiCountBadge.Text = "可选 " + aiSelectable + " / " + _aiVms.Count;
+            _txtAdmin.Text = scan.IsAdministrator ? T("管理员权限") : T("普通权限");
+            _candidateSummaryBase = F("{0} 项安全档 · {1} 项谨慎档", safeCount, cautionCount);
+            _txtSafeCountBadge.Text = F("可选 {0} / {1}", safeSelectable, safeCount);
+            _txtCautionCountBadge.Text = F("可选 {0} / {1}", cautionSelectable, _cautionVms.Count);
+            _txtAiCountBadge.Text = F("可选 {0} / {1}", aiSelectable, _aiVms.Count);
             _noCandidatesPanel.Visibility = (safeCount + cautionCount == 0) ? Visibility.Visible : Visibility.Collapsed;
             RefreshCandidateViews();
 
             ApplyVolume(scan);
+            if (_lastScanSeconds >= 0) { _txtScanMeta.Text += F(" · 耗时 {0}", FormatDuration(_lastScanSeconds)); }
             UpdateSelectionSummary();
             RenderInventory(scan);
         }
@@ -719,12 +752,12 @@ namespace CDriveCleaner
             double usedRatio = (double)v.UsedBytes / (double)v.TotalBytes;
             double usedPct = usedRatio * 100.0;
             _txtFree.Text = Fmt.Gb(v.FreeBytes);
-            _txtVolumeLine.Text = "共 " + Fmt.Bytes(v.TotalBytes) + " · 已用 " + Fmt.Bytes(v.UsedBytes);
+            _txtVolumeLine.Text = F("共 {0} · 已用 {1}", Fmt.Bytes(v.TotalBytes), Fmt.Bytes(v.UsedBytes));
             _txtUsagePct.Text = usedPct.ToString("0.0", CultureInfo.InvariantCulture) + "%";
             _usageArc.Data = BuildArc(75, 75, 57, usedRatio);
             if (usedPct >= 90.0)
             {
-                _txtHealth.Text = "空间偏紧";
+                _txtHealth.Text = T("空间偏紧");
                 _txtHealth.Foreground = Palette.Make("#FFD0AD");
                 _healthDot.Fill = Palette.Warm;
                 _healthChip.Background = Palette.Make("#3A2522");
@@ -732,7 +765,7 @@ namespace CDriveCleaner
             }
             else if (usedPct >= 80.0)
             {
-                _txtHealth.Text = "需要留意";
+                _txtHealth.Text = T("需要留意");
                 _txtHealth.Foreground = Palette.Make("#FBE0A0");
                 _healthDot.Fill = Palette.Amber;
                 _healthChip.Background = Palette.Make("#302917");
@@ -740,7 +773,7 @@ namespace CDriveCleaner
             }
             else
             {
-                _txtHealth.Text = "空间充足";
+                _txtHealth.Text = T("空间充足");
                 _txtHealth.Foreground = Palette.Make("#A1F3EB");
                 _healthDot.Fill = Palette.Teal;
                 _healthChip.Background = Palette.Make("#123534");
@@ -750,11 +783,11 @@ namespace CDriveCleaner
             if (DateTime.TryParse(scan.CreatedAt, CultureInfo.InvariantCulture,
                 DateTimeStyles.RoundtripKind, out created))
             {
-                _txtScanMeta.Text = "只读扫描 · " + created.ToLocalTime().ToString("HH:mm:ss");
+                _txtScanMeta.Text = F("只读扫描 · {0}", created.ToLocalTime().ToString("HH:mm:ss"));
             }
             else
             {
-                _txtScanMeta.Text = "只读扫描完成";
+                _txtScanMeta.Text = T("只读扫描完成");
             }
         }
 
@@ -810,13 +843,13 @@ namespace CDriveCleaner
             List<CandidateVm> selected = SelectedCandidates();
             long bytes = 0;
             foreach (CandidateVm v in selected) { bytes += v.Info.EligibleBytes; }
-            _txtSelectionCount.Text = "已选择 " + selected.Count + " 项";
-            _txtSelectionBytes.Text = "预计可清理 " + Fmt.Bytes(bytes) + " · 预览前不会删除任何文件";
-            _txtRailSelectionCount.Text = selected.Count + " 项";
-            _txtRailSelectionBytes.Text = "预计可清理 " + Fmt.Bytes(bytes);
+            _txtSelectionCount.Text = F("已选择 {0} 项", selected.Count);
+            _txtSelectionBytes.Text = F("预计可清理 {0} · 预览前不会删除任何文件", Fmt.Bytes(bytes));
+            _txtRailSelectionCount.Text = F("{0} 项", selected.Count);
+            _txtRailSelectionBytes.Text = F("预计可清理 {0}", Fmt.Bytes(bytes));
             if (selected.Count == 0)
             {
-                _txtRailSelectedNames.Text = "尚未选择任何项目";
+                _txtRailSelectedNames.Text = T("尚未选择任何项目");
                 _txtRailSelectedNames.Foreground = Palette.Make("#5F7A98");
             }
             else
@@ -824,11 +857,11 @@ namespace CDriveCleaner
                 List<string> names = new List<string>();
                 foreach (CandidateVm v in selected) { names.Add(v.Title); }
                 string joined = String.Join(" · ", names.Take(4).ToArray());
-                if (names.Count > 4) { joined += "  … +" + (names.Count - 4) + " 项"; }
+                if (names.Count > 4) { joined += F("  … +{0} 项", names.Count - 4); }
                 _txtRailSelectedNames.Text = joined;
                 _txtRailSelectedNames.Foreground = Palette.Make("#B7D5ED");
             }
-            _btnRailCopySummary.Content = "复制扫描摘要";
+            _btnRailCopySummary.Content = T("复制扫描摘要");
             _btnPreview.IsEnabled = selected.Count > 0 && !_busy;
             _btnClearSelection.IsEnabled = selected.Count > 0 && !_busy;
             _btnSelectSafe.IsEnabled = _safeVms.Any(v => v.Selectable) && !_busy;
@@ -899,8 +932,8 @@ namespace CDriveCleaner
             _cautionSectionVisibility(cautionVisible);
             _aiSectionVisibility(aiVisible);
             bool filtered = _candidateFilter != "all" || !String.IsNullOrWhiteSpace(_searchText);
-            _txtCandidateSummary.Text = filtered ? "显示 " + visible + " / " + total + " 项" : _candidateSummaryBase;
-            _txtRailFilterCount.Text = filtered ? "显示 " + visible + " / " + total + " 项" : "全部 " + total + " 项";
+            _txtCandidateSummary.Text = filtered ? F("显示 {0} / {1} 项", visible, total) : _candidateSummaryBase;
+            _txtRailFilterCount.Text = filtered ? F("显示 {0} / {1} 项", visible, total) : F("全部 {0} 项", total);
             _filterEmptyPanel.Visibility = (total > 0 && visible == 0) ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -957,7 +990,7 @@ namespace CDriveCleaner
             _age7.IsChecked = _minimumAgeDays == 7;
             _age14.IsChecked = _minimumAgeDays == 14;
             _age30.IsChecked = _minimumAgeDays == 30;
-            _txtAgeInfo.Text = "只清理早于 " + _minimumAgeDays + " 天的文件；修改后自动重新扫描。";
+            _txtAgeInfo.Text = F("只清理早于 {0} 天的文件；修改后自动重新扫描。", _minimumAgeDays);
         }
 
         private async Task ChangeAgeThresholdAsync(int days)
@@ -971,15 +1004,90 @@ namespace CDriveCleaner
             await StartScanAsync(false);
         }
 
-        private void OpenLastScanFolder()
+        private string LoadLanguagePreference()
         {
-            if (String.IsNullOrWhiteSpace(_lastScanDir) || !Directory.Exists(_lastScanDir)) { return; }
             try
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + _lastScanDir + "\""));
+                string path = Path.Combine(_dataRoot, "ui-language.txt");
+                if (File.Exists(path))
+                {
+                    string saved = File.ReadAllText(path).Trim();
+                    if (saved == "en" || saved == "zh-CN") { return saved; }
+                }
             }
             catch { }
+            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? "zh-CN" : "en";
+        }
+
+        private void SaveLanguagePreference()
+        {
+            try
+            {
+                Directory.CreateDirectory(_dataRoot);
+                File.WriteAllText(Path.Combine(_dataRoot, "ui-language.txt"), Localization.Current);
+            }
+            catch { }
+        }
+
+        private void ApplyBrandTypography()
+        {
+            _brandTitle.FontSize = Localization.IsEnglish ? 15.0 : 18.0;
+        }
+
+        private void ApplyLanguageControls()
+        {
+            if (_langZh == null) { return; }
+            _langZh.IsChecked = Localization.Current != "en";
+            _langEn.IsChecked = Localization.Current == "en";
+        }
+
+        private void ChangeLanguage(string language)
+        {
+            if (language != "en" && language != "zh-CN") { return; }
+            if (Localization.Current == language) { return; }
+            Localization.Current = language;
+            SaveLanguagePreference();
+            Localization.ApplyStatic(_window);
+            ApplyBrandTypography();
+            ApplyLanguageControls();
+            RefreshAfterLanguageChange();
+            DebugLog("Language changed to " + language);
+        }
+
+        private void RefreshAfterLanguageChange()
+        {
+            List<string> selectedIds = SelectedCandidates().Select(v => v.Id).ToList();
+            if (_lastScan != null) { ApplyScan(_lastScan); }
+            if (selectedIds.Count > 0)
+            {
+                _suspendSelectionUpdate = true;
+                try
+                {
+                    foreach (CandidateVm v in AllCandidates())
+                    {
+                        if (v.Selectable && selectedIds.Contains(v.Id)) { v.IsSelected = true; }
+                    }
+                }
+                finally { _suspendSelectionUpdate = false; }
+            }
+            UpdateSelectionSummary();
+            ApplyAgeThresholdToControls();
+        }
+
+        private void OpenLastScanFolder()
+        {
             DebugLog("OpenLastScanFolder: " + _lastScanDir);
+            OpenFolder(_lastScanDir);
+        }
+
+        private void OpenFolder(string directory)
+        {
+            if (String.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory)) { return; }
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + directory + "\""));
+            }
+            catch { }
         }
 
         private void CopyScanSummary()
@@ -987,31 +1095,31 @@ namespace CDriveCleaner
             if (_lastScan == null) { return; }
             List<CandidateVm> selected = SelectedCandidates();
             StringBuilder text = new StringBuilder();
-            text.AppendLine("C 盘清理 · 只读扫描摘要");
-            text.AppendLine("C 盘可用：" + Fmt.Bytes(_lastScan.Volume.FreeBytes) + " / " +
-                            Fmt.Bytes(_lastScan.Volume.TotalBytes));
+            text.AppendLine(T("C 盘清理 · 只读扫描摘要"));
+            text.AppendLine(F("C 盘可用：{0} / {1}", Fmt.Bytes(_lastScan.Volume.FreeBytes),
+                Fmt.Bytes(_lastScan.Volume.TotalBytes)));
             long safeBytes = 0;
             foreach (CandidateVm v in _safeVms) { safeBytes += v.Info.EligibleBytes; }
             long cautionBytes = 0;
             foreach (CandidateVm v in _cautionVms) { cautionBytes += v.Info.EligibleBytes; }
             foreach (CandidateVm v in _aiVms) { cautionBytes += v.Info.EligibleBytes; }
-            text.AppendLine("安全档：" + _safeVms.Count + " 项 · " + Fmt.Bytes(safeBytes));
-            text.AppendLine("谨慎档：" + (_cautionVms.Count + _aiVms.Count) + " 项 · " + Fmt.Bytes(cautionBytes));
-            text.AppendLine("年龄阈值：仅清理早于 " + _minimumAgeDays + " 天的文件");
-            text.AppendLine("当前已选择：" + selected.Count + " 项");
+            text.AppendLine(F("安全档：{0} 项 · {1}", _safeVms.Count, Fmt.Bytes(safeBytes)));
+            text.AppendLine(F("谨慎档：{0} 项 · {1}", _cautionVms.Count + _aiVms.Count, Fmt.Bytes(cautionBytes)));
+            text.AppendLine(F("年龄阈值：仅清理早于 {0} 天的文件", _minimumAgeDays));
+            text.AppendLine(F("当前已选择：{0} 项", selected.Count));
             foreach (CandidateVm v in selected)
             {
                 text.AppendLine("  • " + v.Title + " (" + v.Id + ")  " + Fmt.Bytes(v.Info.EligibleBytes));
             }
-            text.AppendLine("尚未删除任何文件。");
+            text.AppendLine(T("尚未删除任何文件。"));
             try
             {
                 Clipboard.SetText(text.ToString());
-                _btnRailCopySummary.Content = "已复制到剪贴板 ✓";
+                _btnRailCopySummary.Content = T("已复制到剪贴板 ✓");
             }
             catch
             {
-                _btnRailCopySummary.Content = "复制失败，请重试";
+                _btnRailCopySummary.Content = T("复制失败，请重试");
             }
             DebugLog("CopyScanSummary: selected=" + selected.Count);
         }
@@ -1027,7 +1135,7 @@ namespace CDriveCleaner
                 _inventorySummaryBar.Visibility = Visibility.Collapsed;
                 _inventoryEmpty.Visibility = Visibility.Visible;
                 _inventoryScroll.Visibility = Visibility.Collapsed;
-                _btnInventoryScan.Content = "开始盘点";
+                _btnInventoryScan.Content = T("开始盘点");
                 _invDirList.ItemsSource = null;
                 _invFileList.ItemsSource = null;
                 return;
@@ -1037,22 +1145,23 @@ namespace CDriveCleaner
             _inventorySummaryBar.Visibility = Visibility.Visible;
             _inventoryEmpty.Visibility = Visibility.Collapsed;
             _inventoryScroll.Visibility = Visibility.Visible;
-            _btnInventoryScan.Content = "重新盘点";
+            _btnInventoryScan.Content = T("重新盘点");
 
             DateTime created;
             if (DateTime.TryParse(scan.CreatedAt, CultureInfo.InvariantCulture,
                 DateTimeStyles.RoundtripKind, out created))
             {
-                _txtInvSub.Text = "扫描于 " + created.ToLocalTime().ToString("HH:mm:ss") + " · 文件逻辑大小，并非 NTFS 实际分配字节";
+                _txtInvSub.Text = F("扫描于 {0} · 文件逻辑大小，并非 NTFS 实际分配字节",
+                    created.ToLocalTime().ToString("HH:mm:ss"));
             }
             else
             {
-                _txtInvSub.Text = "文件逻辑大小，并非 NTFS 实际分配字节";
+                _txtInvSub.Text = T("文件逻辑大小，并非 NTFS 实际分配字节");
             }
             _txtInvElapsed.Text = FormatDuration(inv.ElapsedSeconds);
             _txtInvErrors.Text = Fmt.Count(inv.AccessErrors);
             _txtInvLinks.Text = Fmt.Count(inv.ReparseSkipped);
-            _txtInvFileSub.Text = "阈值 ≥ " + inv.LargeFileThresholdMB + " MB · 仅报告，不可一键删除";
+            _txtInvFileSub.Text = F("阈值 ≥ {0} MB · 仅报告，不可一键删除", inv.LargeFileThresholdMB);
 
             List<UsageRowVm> dirRows = new List<UsageRowVm>();
             long maxDir = inv.Directories.Count > 0 ? Math.Max(1, inv.Directories[0].Bytes) : 1;
@@ -1106,7 +1215,7 @@ namespace CDriveCleaner
             _btnDlgPrimary.IsEnabled = spec.PrimaryEnabled;
             object resource = _window.FindResource(spec.UseDanger ? "DangerButtonStyle" : "PrimaryButtonStyle");
             _btnDlgPrimary.Style = resource as Style;
-            _btnDlgSecondary.Content = String.IsNullOrEmpty(spec.SecondaryText) ? "返回" : spec.SecondaryText;
+            _btnDlgSecondary.Content = String.IsNullOrEmpty(spec.SecondaryText) ? T("返回") : spec.SecondaryText;
             _btnDlgSecondary.Visibility = String.IsNullOrEmpty(spec.SecondaryText) ? Visibility.Collapsed : Visibility.Visible;
             _dialogTcs = new TaskCompletionSource<bool>();
             _dialogOverlay.Visibility = Visibility.Visible;
@@ -1130,10 +1239,10 @@ namespace CDriveCleaner
         private async Task ShowErrorDialogAsync(string title, string detail)
         {
             DialogSpec spec = new DialogSpec();
-            spec.Eyebrow = "操作未完成";
+            spec.Eyebrow = T("操作未完成");
             spec.Title = title;
-            spec.Body = String.IsNullOrWhiteSpace(detail) ? "没有更多错误信息。" : detail;
-            spec.PrimaryText = "知道了";
+            spec.Body = String.IsNullOrWhiteSpace(detail) ? T("没有更多错误信息。") : detail;
+            spec.PrimaryText = T("知道了");
             spec.SecondaryText = "";
             spec.PrimaryEnabled = true;
             await ShowDialogAsync(spec);
@@ -1143,14 +1252,14 @@ namespace CDriveCleaner
         {
             switch (status)
             {
-                case "cleaned": return "已清理";
-                case "partial": return "部分完成";
-                case "failed": return "失败";
-                case "preview": return "等待确认";
-                case "skipped-needs-admin": return "跳过：需要管理员";
-                case "skipped-process-running": return "跳过：相关应用正在运行";
-                case "skipped-no-eligible": return "跳过：没有符合条件的文件";
-                case "skipped-no-roots": return "跳过：目录不可用";
+                case "cleaned": return T("已清理");
+                case "partial": return T("部分完成");
+                case "failed": return T("失败");
+                case "preview": return T("等待确认");
+                case "skipped-needs-admin": return T("跳过：需要管理员");
+                case "skipped-process-running": return T("跳过：相关应用正在运行");
+                case "skipped-no-eligible": return T("跳过：没有符合条件的文件");
+                case "skipped-no-roots": return T("跳过：目录不可用");
                 default: return status;
             }
         }
@@ -1169,19 +1278,19 @@ namespace CDriveCleaner
                 StringBuilder lines = new StringBuilder();
                 foreach (CandidateVm v in cautious)
                 {
-                    lines.Append("• ").Append(v.Title).Append("（").Append(v.Id).Append("）  ").Append(Fmt.Bytes(v.Info.EligibleBytes)).Append("\n");
+                    lines.Append("• ").Append(v.Title).Append(" (").Append(v.Id).Append(")  ").Append(Fmt.Bytes(v.Info.EligibleBytes)).Append("\n");
                     lines.Append("   ").Append(v.Tradeoff).Append("\n\n");
                 }
                 DialogSpec cautionSpec = new DialogSpec();
-                cautionSpec.Eyebrow = "谨慎档确认";
-                cautionSpec.Title = "请确认你接受这些项目的代价";
-                cautionSpec.Subtitle = "谨慎档仍可重建，但可能让你下次重新下载或等待更久。";
+                cautionSpec.Eyebrow = T("谨慎档确认");
+                cautionSpec.Title = T("请确认你接受这些项目的代价");
+                cautionSpec.Subtitle = T("谨慎档仍可重建，但可能让你下次重新下载或等待更久。");
                 cautionSpec.Hero = Fmt.Bytes(cautiousBytes);
-                cautionSpec.HeroLabel = "谨慎档预计可清理 · 共 " + cautious.Count + " 项";
+                cautionSpec.HeroLabel = F("谨慎档预计可清理 · 共 {0} 项", cautious.Count);
                 cautionSpec.Body = lines.ToString().Trim();
-                cautionSpec.Note = "点「继续预览」后仍然只是只读预览，还需要下一步明确确认才会删除文件。";
-                cautionSpec.PrimaryText = "我明白，继续预览";
-                cautionSpec.SecondaryText = "返回重选";
+                cautionSpec.Note = T("点「继续预览」后仍然只是只读预览，还需要下一步明确确认才会删除文件。");
+                cautionSpec.PrimaryText = T("我明白，继续预览");
+                cautionSpec.SecondaryText = T("返回重选");
                 cautionSpec.PrimaryEnabled = true;
                 bool cautionAccepted = await ShowDialogAsync(cautionSpec);
                 DebugLog("caution dialog returned: " + cautionAccepted);
@@ -1196,7 +1305,7 @@ namespace CDriveCleaner
             {
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
                 planPath = Path.Combine(_lastScanDir, "ui-plan-" + stamp + ".json");
-                SetBusy("preview", "正在生成清理预览…", "正在只读重算符合条件的文件，不会删除任何内容。");
+                SetBusy("preview", T("正在生成清理预览…"), T("正在只读重算符合条件的文件，不会删除任何内容。"));
                 string ids = String.Join(",", selected.Select(v => v.Id).ToArray());
                 string args = "-ScanJson " + Quote(_lastScan.JsonPath) + " -ItemIds " + Quote(ids) +
                               " -OutputPath " + Quote(planPath) + " -UserConfirmed";
@@ -1205,8 +1314,8 @@ namespace CDriveCleaner
                 if (_closing) { return; }
                 if (planResult.ExitCode != 0 || !File.Exists(planPath))
                 {
-                    previewErrorTitle = "创建清理计划失败";
-                    previewErrorDetail = DescribeError(planResult, "计划脚本没有生成计划文件。");
+                    previewErrorTitle = T("创建清理计划失败");
+                    previewErrorDetail = DescribeError(planResult, T("计划脚本没有生成计划文件。"));
                 }
                 else
                 {
@@ -1215,8 +1324,8 @@ namespace CDriveCleaner
                     string previewFile = LatestFile(_lastScanDir, "cleanup-preview-*.json");
                     if (previewResult.ExitCode != 0 || previewFile == null)
                     {
-                        previewErrorTitle = "生成预览失败";
-                        previewErrorDetail = DescribeError(previewResult, "预览脚本没有生成结果文件。");
+                        previewErrorTitle = T("生成预览失败");
+                        previewErrorDetail = DescribeError(previewResult, T("预览脚本没有生成结果文件。"));
                     }
                     else
                     {
@@ -1226,7 +1335,7 @@ namespace CDriveCleaner
             }
             catch (Exception ex)
             {
-                previewErrorTitle = "预览时出现异常";
+                previewErrorTitle = T("预览时出现异常");
                 previewErrorDetail = ex.Message;
             }
             if (_closing) { return; }
@@ -1247,23 +1356,23 @@ namespace CDriveCleaner
                 previewBytes += item.EligibleBytes;
                 if (item.Status == "preview") { previewableItems++; }
                 else { skippedItems++; }
-                body.Append("• ").Append(item.Title).Append("  ").Append(Fmt.Bytes(item.EligibleBytes))
-                    .Append(" / ").Append(Fmt.Count(item.EligibleFiles)).Append(" 个文件")
+                body.Append("• ").Append(Localization.TargetTitleById(item.Id, item.Title)).Append("  ").Append(Fmt.Bytes(item.EligibleBytes))
+                    .Append(F(" / {0} 个文件", Fmt.Count(item.EligibleFiles)))
                     .Append("  —  ").Append(StatusLabel(item.Status)).Append("\n");
             }
             DialogSpec previewSpec = new DialogSpec();
-            previewSpec.Eyebrow = "预览 · 尚未删除任何文件";
-            previewSpec.Title = "清理预览";
-            previewSpec.Subtitle = "请核对下面将处理的文件和数量。现在还没有删除任何文件。";
+            previewSpec.Eyebrow = T("预览 · 尚未删除任何文件");
+            previewSpec.Title = T("清理预览");
+            previewSpec.Subtitle = T("请核对下面将处理的文件和数量。现在还没有删除任何文件。");
             previewSpec.Hero = Fmt.Bytes(previewBytes);
-            previewSpec.HeroLabel = "预计清理逻辑大小 · " + Fmt.Count(previewFiles) + " 个文件 / " + preview.Items.Count + " 项";
+            previewSpec.HeroLabel = F("预计清理逻辑大小 · {0} 个文件 / {1} 项", Fmt.Count(previewFiles), preview.Items.Count);
             previewSpec.Body = body.ToString().Trim();
-            previewSpec.Note = "点击「确认清理」才会真正删除符合年龄阈值的文件；未选中的项目不会受影响。" +
-                               (skippedItems > 0 ? " 有 " + skippedItems + " 项会被跳过，详见上方状态。" : "");
-            previewSpec.PrimaryText = previewFiles > 0 ? "确认清理" : "没有可清理的文件";
+            previewSpec.Note = T("点击「确认清理」才会真正删除符合年龄阈值的文件；未选中的项目不会受影响。") +
+                               (skippedItems > 0 ? F(" 有 {0} 项会被跳过，详见上方状态。", skippedItems) : "");
+            previewSpec.PrimaryText = previewFiles > 0 ? T("确认清理") : T("没有可清理的文件");
             previewSpec.PrimaryEnabled = previewFiles > 0;
             previewSpec.UseDanger = true;
-            previewSpec.SecondaryText = "返回重选";
+            previewSpec.SecondaryText = T("返回重选");
             bool proceed = await ShowDialogAsync(previewSpec);
             DebugLog("preview dialog returned: " + proceed);
             if (_closing || !proceed) { return; }
@@ -1274,15 +1383,15 @@ namespace CDriveCleaner
             CleanupResultInfo result = null;
             try
             {
-                SetBusy("clean", "正在清理已确认的项目…", "只处理刚才计划里的白名单项目；完成前请不要关闭窗口。");
+                SetBusy("clean", T("正在清理已确认的项目…"), T("只处理刚才计划里的白名单项目；完成前请不要关闭窗口。"));
                 ProcResult cleanResult = await RunPsAsync(_invokeScript,
                     "-PlanPath " + Quote(planPath) + " -ConfirmClean");
                 if (_closing) { return; }
                 string resultFile = LatestFile(_lastScanDir, "cleanup-result-*.json");
                 if (cleanResult.ExitCode != 0 || resultFile == null)
                 {
-                    cleanErrorTitle = "清理脚本没有正常完成";
-                    cleanErrorDetail = DescribeError(cleanResult, "清理脚本没有生成结果文件。");
+                    cleanErrorTitle = T("清理脚本没有正常完成");
+                    cleanErrorDetail = DescribeError(cleanResult, T("清理脚本没有生成结果文件。"));
                 }
                 else
                 {
@@ -1291,7 +1400,7 @@ namespace CDriveCleaner
             }
             catch (Exception ex)
             {
-                cleanErrorTitle = "清理时出现异常";
+                cleanErrorTitle = T("清理时出现异常");
                 cleanErrorDetail = ex.Message;
             }
             if (_closing) { return; }
@@ -1320,44 +1429,43 @@ namespace CDriveCleaner
             DialogSpec spec = new DialogSpec();
             if (hasDeletion && !hasFailure)
             {
-                spec.Eyebrow = "清理完成";
-                spec.Title = "C 盘清理完成";
+                spec.Eyebrow = T("清理完成");
+                spec.Title = T("C 盘清理完成");
             }
             else if (hasDeletion)
             {
-                spec.Eyebrow = "部分完成";
-                spec.Title = "有一些文件没有处理";
+                spec.Eyebrow = T("部分完成");
+                spec.Title = T("有一些文件没有处理");
             }
             else
             {
-                spec.Eyebrow = "没有完成删除";
-                spec.Title = "没有删除任何文件";
+                spec.Eyebrow = T("没有完成删除");
+                spec.Title = T("没有删除任何文件");
             }
-            spec.Subtitle = "已按你确认的清单执行；下面是可核对的结果。";
+            spec.Subtitle = T("已按你确认的清单执行；下面是可核对的结果。");
             spec.Hero = Fmt.Bytes(s.TotalDeletedBytes);
-            spec.HeroLabel = "成功删除的文件逻辑大小 · " + Fmt.Count(s.TotalDeletedFiles) + " 个文件";
+            spec.HeroLabel = F("成功删除的文件逻辑大小 · {0} 个文件", Fmt.Count(s.TotalDeletedFiles));
             StringBuilder body = new StringBuilder();
             if (s.FreeBytesBefore.HasValue && s.FreeBytesAfter.HasValue)
             {
-                body.Append("• C 盘可用：" ).Append(Fmt.Bytes(s.FreeBytesBefore.Value)).Append(" → ")
-                    .Append(Fmt.Bytes(s.FreeBytesAfter.Value)).Append("（实测 ")
-                    .Append(Fmt.SignedBytes(s.FreeBytesDelta)).Append("）\n");
+                body.Append(F("• C 盘可用：{0} → {1}（实测 {2}）\n", Fmt.Bytes(s.FreeBytesBefore.Value),
+                    Fmt.Bytes(s.FreeBytesAfter.Value), Fmt.SignedBytes(s.FreeBytesDelta)));
             }
-            body.Append("• 成功删除 ").Append(Fmt.Count(s.TotalDeletedFiles)).Append(" 个文件；失败 ")
-                .Append(Fmt.Count(s.TotalFailedFiles)).Append(" 个");
-            if (skipped > 0) { body.Append("；跳过 ").Append(skipped).Append(" 项"); }
+            body.Append(F("• 成功删除 {0} 个文件；失败 {1} 个", Fmt.Count(s.TotalDeletedFiles), Fmt.Count(s.TotalFailedFiles)));
+            if (skipped > 0) { body.Append(F("；跳过 {0} 项", skipped)); }
             body.Append("\n");
             foreach (CleanupItemInfo item in result.Items)
             {
-                body.Append("• ").Append(item.Title).Append("  —  ").Append(StatusLabel(item.Status));
-                if (item.DeletedFiles > 0) { body.Append(" · 已删 ").Append(Fmt.Bytes(item.DeletedBytes)); }
-                if (item.FailedFiles > 0) { body.Append(" · 失败 ").Append(Fmt.Count(item.FailedFiles)).Append(" 个"); }
+                body.Append("• ").Append(Localization.TargetTitleById(item.Id, item.Title))
+                    .Append("  —  ").Append(StatusLabel(item.Status));
+                if (item.DeletedFiles > 0) { body.Append(F(" · 已删 {0}", Fmt.Bytes(item.DeletedBytes))); }
+                if (item.FailedFiles > 0) { body.Append(F(" · 失败 {0} 个", Fmt.Count(item.FailedFiles))); }
                 body.Append("\n");
             }
             spec.Body = body.ToString().Trim();
-            spec.Note = "「删除文件逻辑大小」是成功删除文件的 Length 之和；「可用空间实测变化」来自磁盘读数，可能受系统后台写入影响，两者不保证相等。";
-            if (skipped > 0) { spec.Note += " 被跳过的项目可以稍后重新扫描、选择并再次确认清理。"; }
-            spec.PrimaryText = "完成";
+            spec.Note = T("「删除文件逻辑大小」是成功删除文件的 Length 之和；「可用空间实测变化」来自磁盘读数，可能受系统后台写入影响，两者不保证相等。");
+            if (skipped > 0) { spec.Note += T(" 被跳过的项目可以稍后重新扫描、选择并再次确认清理。"); }
+            spec.PrimaryText = T("完成");
             spec.SecondaryText = "";
             spec.PrimaryEnabled = true;
             await ShowDialogAsync(spec);
@@ -1369,7 +1477,7 @@ namespace CDriveCleaner
             string error = null;
             try
             {
-                if (!File.Exists(_lastScan.ReportPath)) { throw new FileNotFoundException("找不到报告文件。", _lastScan.ReportPath); }
+                if (!File.Exists(_lastScan.ReportPath)) { throw new FileNotFoundException(T("找不到报告文件。"), _lastScan.ReportPath); }
                 ProcessStartInfo psi = new ProcessStartInfo(_lastScan.ReportPath);
                 psi.UseShellExecute = true;
                 Process.Start(psi);
@@ -1380,7 +1488,7 @@ namespace CDriveCleaner
             }
             if (error != null)
             {
-                Task unused = ShowErrorDialogAsync("无法打开完整报告", error);
+                Task unused = ShowErrorDialogAsync(T("无法打开完整报告"), error);
             }
         }
 

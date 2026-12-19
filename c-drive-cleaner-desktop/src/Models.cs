@@ -422,8 +422,8 @@ namespace CDriveCleaner
             bool needsAdmin = info.RequiresAdmin && !info.IsAdministrator;
             bool running = info.ProcessesRunning != null && info.ProcessesRunning.Count > 0;
             Selectable = info.EligibleBytes > 0 && !needsAdmin && !running;
-            if (needsAdmin) { FlagText = "需管理员 · 将跳过"; }
-            else if (running) { FlagText = FriendlyRunning(info.ProcessesRunning) + " 正在运行 · 将跳过"; }
+            if (needsAdmin) { FlagText = Localization.T("需管理员 · 将跳过"); }
+            else if (running) { FlagText = Localization.F("{0} 正在运行 · 将跳过", FriendlyRunning(info.ProcessesRunning)); }
             else { FlagText = ""; }
         }
 
@@ -453,24 +453,25 @@ namespace CDriveCleaner
         }
         public bool Selectable { get; private set; }
         public string Id { get { return Info.Id; } }
-        public string Title { get { return Info.Title; } }
-        public string Description { get { return Info.Description; } }
-        public string Tradeoff { get { return Info.Tradeoff; } }
+        public string Title { get { return Localization.TargetTitle(Info); } }
+        public string Description { get { return Localization.TargetDescription(Info); } }
+        public string Tradeoff { get { return Localization.TargetTradeoff(Info); } }
         public string Tier { get { return Info.Tier; } }
-        public string TierLabel { get { return Info.Tier == "caution" ? "谨慎" : "安全"; } }
+        public string TierLabel { get { return Localization.T(Info.Tier == "caution" ? "谨慎" : "安全"); } }
         public SolidColorBrush TierBackground { get { return Info.Tier == "caution" ? Palette.CautionBackground : Palette.SafeBackground; } }
         public SolidColorBrush TierForeground { get { return Info.Tier == "caution" ? Palette.CautionForeground : Palette.SafeForeground; } }
         public string EligibleText { get { return Fmt.Bytes(Info.EligibleBytes); } }
-        public string DetailAmountText { get { return Fmt.Count(Info.EligibleFiles) + " 个文件 · 共 " + Fmt.Bytes(Info.TotalBytes); } }
+        public string DetailAmountText { get { return Localization.F("{0} 个文件 · 共 {1}", Fmt.Count(Info.EligibleFiles), Fmt.Bytes(Info.TotalBytes)); } }
         public string FlagText { get; private set; }
         public Visibility FlagVisibility { get { return String.IsNullOrEmpty(FlagText) ? Visibility.Collapsed : Visibility.Visible; } }
         public string TooltipText
         {
             get
             {
-                return Info.Title + "  (" + Info.Id + ")\n" + Info.Description + "\n" + Info.Tradeoff +
-                       "\n符合条件：" + Fmt.Bytes(Info.EligibleBytes) + " · " + Fmt.Count(Info.EligibleFiles) +
-                       " 个文件\n目录总占用：" + Fmt.Bytes(Info.TotalBytes) + " · 共 " + Fmt.Count(Info.TotalFiles) + " 个文件";
+                return Title + "  (" + Info.Id + ")\n" + Description + "\n" + Tradeoff +
+                       "\n" + Localization.F("符合条件：{0} · {1} 个文件\n目录总占用：{2} · 共 {3} 个文件",
+                           Fmt.Bytes(Info.EligibleBytes), Fmt.Count(Info.EligibleFiles),
+                           Fmt.Bytes(Info.TotalBytes), Fmt.Count(Info.TotalFiles));
             }
         }
     }

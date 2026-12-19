@@ -8,6 +8,8 @@ A safety-first Windows C: drive cleanup toolkit: **a native WPF desktop app** pl
 
 ![AI tool cache group](c-drive-cleaner-desktop/assets/screenshot-ai-caches.png)
 
+![Interface language setting](c-drive-cleaner-desktop/assets/screenshot-language.png)
+
 ## Why this exists
 
 Disk cleanup tools often make “safe to delete” sound easier than it is. Or an AI agent removes a pile of folders and only afterwards does the user find out what was cleared.
@@ -40,6 +42,7 @@ The desktop app includes:
 - caution-tier confirmation, a read-only cleanup preview, orange confirmation, a results page and automatic rescan;
 - a **Space Inventory** page showing top-level directories and largest files (the first cached run can take a few minutes); elapsed time and a **Cancel scan** action are shown while it runs;
 - four interface views: All / Safe / AI cache / Other caution — filtering never changes the current selection;
+- a **Settings** page with interface language (English / Simplified Chinese), local data path and an “Open data folder” action;
 - complete Markdown report access and clear disabled reasons such as “needs administrator” or “application is running”.
 
 The default data directory is `%LOCALAPPDATA%\CDriveCleaner`; set `CDRIVE_CLEANER_DATA` to override it. See the **[desktop README](c-drive-cleaner-desktop/README.md)** for more screenshots, build instructions and implementation notes.
@@ -69,6 +72,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-c-drive-cleanu
 
 See the **[Skill README](windows-c-drive-cleanup/README.md)** and **[SKILL.md](windows-c-drive-cleanup/SKILL.md)** for full details.
 
+## What's new in v0.4.0
+
+- **English + Simplified Chinese interface.** Open **Settings** in the left sidebar, then **Interface language**. The switch is applied immediately without restarting the app and is remembered in `ui-language.txt` inside the data directory.
+- **Automatic first-run language.** On a fresh profile the app follows the Windows display language (Chinese → Simplified Chinese, otherwise English). You can override it at any time under Settings.
+- **Fully localised desktop shell.** Navigation, hero stats, candidate cards and trade-offs, tooltips, filters, scan states, confirmation dialogs, previews, results and the inventory page all follow the selected language. Cleanup-engine Markdown reports remain Simplified Chinese for now.
+- **Settings page.** Also shows the local data path, opens the data folder, and displays the app version.
+
 ## What's new in v0.3.0
 
 - **Right-side action panel.** A live selected-item summary shows the item count, estimated size and item names. Selection shortcuts, filters, age settings and quick tools all live in this panel.
@@ -91,6 +101,7 @@ See the **[Skill README](windows-c-drive-cleanup/README.md)** and **[SKILL.md](w
 - Real-machine read-only scans and previews were tested, including the caution-tier confirmation → read-only preview → return path for an AI cache item. No real cleanup was confirmed.
 - Cancelling a deep inventory was tested: the timer advanced, the previous page returned, no new `scan.json` was produced and no file was deleted.
 - A first cold-cache deep inventory once took **325 seconds (5 min 25 s)**; it can now be cancelled at any time.
+- Language regression: switching from English to Simplified Chinese and back preserved the current selection and translated the full visible UI (no Chinese characters left in English mode); the choice survived an app restart. English preview, caution and inventory dialogs were also checked.
 
 See the [Skill safety policy](windows-c-drive-cleanup/references/safety-policy.md), [system-level manual cleanup guide](windows-c-drive-cleanup/references/manual-cleanup.md) and [open-source research notes](windows-c-drive-cleanup/references/sources.md) for details.
 

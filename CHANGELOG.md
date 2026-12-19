@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0 — 2026-12-19
+
+### Added
+
+- Simplified Chinese and English UI language support, selectable in **Settings → Interface language**. The choice applies immediately, is remembered in `ui-language.txt`, and defaults from the Windows display language on first run.
+- Localised desktop navigation, hero metrics, candidate cards, descriptions and trade-offs, tooltips, filters, scan states, confirmation dialogs, previews, result dialogs and inventory screens.
+- New Settings page with language options, local data location, an Open data folder action and version information.
+
+### Notes
+
+- Cleanup-engine Markdown reports remain Simplified Chinese in this release.
+- Verified the English preview / caution / loading flows, restart persistence, full Chinese ↔ English switching, and selection preservation across language changes.
+
 ## v0.3.0 — 2026-12-19
 
 ### Added
