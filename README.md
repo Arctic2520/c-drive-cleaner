@@ -2,6 +2,8 @@
 
 安全、透明、可确认的 Windows C 盘清理工具：**一个给 AI Agent 用的 Skill**，加上**一个可直接双击运行的原生桌面客户端**。两者共用同一套零第三方依赖的 PowerShell 清理引擎。
 
+打包下载：[Releases](https://github.com/Arctic2520/c-drive-cleaner/releases/latest)
+
 ![C 盘清理桌面版主界面](c-drive-cleaner-desktop/assets/screenshot-overview.png)
 
 ## 为什么做这个
