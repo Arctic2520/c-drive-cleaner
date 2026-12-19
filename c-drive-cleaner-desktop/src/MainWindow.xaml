@@ -468,7 +468,7 @@
           </StackPanel>
 
           <StackPanel Grid.Row="2" Margin="26,0,20,20">
-            <TextBlock Text="v0.1.0 · 只清理白名单缓存" Foreground="#506984" FontSize="10.5"/>
+            <TextBlock Text="v0.2.0 · 只清理白名单缓存" Foreground="#506984" FontSize="10.5"/>
             <TextBlock Text="只清缓存，不碰文档、桌面与下载" Foreground="#506984" FontSize="10.5"
                        TextWrapping="Wrap" Margin="0,5,0,0"/>
           </StackPanel>
@@ -649,12 +649,26 @@
                                 Focusable="False"/>
                 </StackPanel>
 
-                <StackPanel x:Name="CautionSection" Margin="0,8,0,0">
+                <StackPanel x:Name="AiSection" Margin="0,10,0,0">
+                  <StackPanel Orientation="Horizontal" Margin="2,1,0,9">
+                    <Ellipse Width="8" Height="8" Fill="#9CB4FF" VerticalAlignment="Center"/>
+                    <TextBlock Text="AI 工具缓存" Foreground="#B5C8FF" FontSize="12.5" FontWeight="SemiBold"
+                               Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="退出相关工具后再清理 · 仅缓存、旧日志与安装包缓存" Foreground="#7089A6"
+                               FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtAiCountBadge" Foreground="#54738D" FontSize="11"
+                               Margin="10,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <ItemsControl x:Name="ListAi" ItemTemplate="{StaticResource CandidateTemplate}"
+                                Focusable="False"/>
+                </StackPanel>
+
+                <StackPanel x:Name="CautionSection" Margin="0,10,0,0">
                   <StackPanel Orientation="Horizontal" Margin="2,1,0,9">
                     <Ellipse Width="8" Height="8" Fill="#F3BA5C" VerticalAlignment="Center"/>
-                    <TextBlock Text="谨慎档" Foreground="#F5CA7E" FontSize="12.5" FontWeight="SemiBold"
+                    <TextBlock Text="其他谨慎档" Foreground="#F5CA7E" FontSize="12.5" FontWeight="SemiBold"
                                Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="需要重新下载或先退出应用" Foreground="#7089A6" FontSize="11.5"
+                    <TextBlock Text="浏览器与开发缓存 · 需要重新下载或先退出应用" Foreground="#7089A6" FontSize="11.5"
                                Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="TxtCautionCountBadge" Foreground="#54738D" FontSize="11"
                                Margin="10,0,0,0" VerticalAlignment="Center"/>
@@ -825,8 +839,14 @@
                   </Border.RenderTransform>
                 </Border>
               </Grid>
-              <Button x:Name="BtnStateRetry" Content="重试" Style="{StaticResource SecondaryButtonStyle}"
-                      HorizontalAlignment="Center" Margin="0,18,0,0" Visibility="Collapsed"/>
+              <TextBlock x:Name="TxtStateElapsed" Text="" Foreground="#5E7C9C" FontSize="11"
+                         HorizontalAlignment="Center" Margin="0,12,0,0"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                <Button x:Name="BtnStateCancel" Content="取消扫描" Style="{StaticResource SecondaryButtonStyle}"
+                        Visibility="Collapsed" MinWidth="96" ToolTip="只取消本次只读扫描，不删除或修改任何文件"/>
+                <Button x:Name="BtnStateRetry" Content="重试" Style="{StaticResource SecondaryButtonStyle}"
+                        Visibility="Collapsed" MinWidth="96"/>
+              </StackPanel>
             </StackPanel>
           </Grid>
         </Grid>

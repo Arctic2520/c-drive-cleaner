@@ -6,9 +6,9 @@
 
 ## 它解决什么
 
-- **不知道 C 盘被谁占了**：默认几秒内只读扫描白名单缓存；需要时加 `-Inventory` 盘点 C 盘顶层目录、根目录大文件、最大文件；同时报告页面文件、休眠文件等只读线索。
+- **不知道 C 盘被谁占了**：默认快速只读扫描白名单缓存（本机通常几秒到十几秒）；需要时加 `-Inventory` 盘点 C 盘顶层目录、根目录大文件、最大文件；同时报告页面文件、休眠文件等只读线索。
 - **敢看不敢删**：扫描本身不删除、不移动任何文件；初始请求不会被当成删除授权。
-- **担心 AI 乱删**：执行器只认脚本内置的 16 个白名单目标 ID，不接受任意路径；计划文件只记录选择，路径每次由内置白名单重新解析。
+- **担心 AI 乱删**：执行器只认脚本内置的 27 个白名单目标 ID，不接受任意路径；计划文件只记录选择，路径每次由内置白名单重新解析。
 - **删完不知道为什么**：每个目标有风险档、代价、年龄阈值、预计可回收、目录总占用、读取错误与进程状态；执行后记录成功/失败文件数和逻辑字节、可用空间前后变化。
 
 ## 核心特性
@@ -17,7 +17,7 @@
 |---|---|
 | 只读优先 | `scan-c-drive.ps1` 只写报告；`invoke-cleanup.ps1` 默认仅预览 |
 | 逐项同意 | 只有用户点名确认后，才用 `-UserConfirmed` 创建计划；实际删除还要 `-ConfirmClean` |
-| 内置白名单 | 16 个目标：7 个安全档 + 9 个谨慎档（见下表）；计划不接受自定义路径 |
+| 内置白名单 | 27 个目标：7 个安全档 + 20 个谨慎档（见下表）；计划不接受自定义路径 |
 | 年龄门槛 | 默认只清理最后写入早于 7 天的文件；更激进阈值要用户明确要求 |
 | 不跟链接 | 任何重解析点（junction / symlink）都不进入；被重定向到其他盘的数据不会被统计或删除 |
 | 不碰系统核心 | 拒绝 C 盘根、Windows、用户根目录等；Windows 目录内只允许 `Temp` 与 `SoftwareDistribution\Download` 两个缓存根 |
@@ -46,6 +46,24 @@
 | 谨慎 | `dev-yarn-cache` | Yarn 缓存 |
 | 谨慎 | `dev-pnpm-store` | pnpm 内容寻址存储 |
 | 谨慎 | `dev-nuget-http-cache` | NuGet HTTP 缓存 |
+
+AI 工具缓存目标（新增 11 项，全部为谨慎档）：
+
+| ID | 工具 | 允许清理的范围（仍受 7 天年龄阈值限制） |
+|---|---|---|
+| `ai-claude-code-cache` | Claude Code | `.claude\cache`、`.claude\shell-snapshots` |
+| `ai-codex-cache` | Codex | `.codex\cache`、`.codex\.tmp`、`.codex\tmp`、`codex-primary-runtime.previous-*` 旧运行时 |
+| `ai-dsh-cache` | DeepSeek Harness | `.dsh\cache`、桌面端 Electron 缓存与旧日志 |
+| `ai-cursor-cache` | Cursor | Electron 缓存、扩展安装包缓存与旧日志 |
+| `ai-trae-cache` | Trae / Trae CN / TRAE SOLO CN | Electron 缓存、扩展安装包缓存与旧日志 |
+| `ai-windsurf-cache` | Windsurf | Electron 缓存、扩展包缓存、崩溃转储与旧日志 |
+| `ai-antigravity-cache` | Antigravity | Electron 缓存、GPU / 着色器缓存与旧日志 |
+| `ai-qoder-cache` | Qoder | Electron 缓存、扩展安装包缓存与旧日志 |
+| `ai-devin-cache` | Devin | Electron 缓存、GPU 缓存与旧日志 |
+| `ai-kiro-cache` | Kiro | Electron 缓存、GPU 缓存与旧日志 |
+| `ai-workbuddy-cache` | WorkBuddy | logs、shell-snapshots、traces 与桌面端 logs |
+
+这些目标只把明确列出的缓存子目录作为根，不会把工具的数据根整目录当作清理根；会话、项目、记忆、附件、设置、登录凭据、扩展本体、备份与工作树不在名单内。对应工具正在运行时会被禁用并在界面显示原因。
 
 “安全档”表示可再生、代价低；“谨慎档”表示需关闭应用或下次要重新下载/重建。**两个档位都必须由用户明确选择，脚本不会自动执行任何一项。** 某台机器上不存在或未安装的目标自动不会出现在候选里。
 
@@ -147,14 +165,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-c-drive-cleanu
 
 测试不触碰真实缓存：在系统临时目录下创建并自动清理临时夹具，覆盖
 
-- 16 个白名单 ID/档位/路径唯一性与脚本语法、PS 5.1 的 UTF-8 BOM；
+- 27 个白名单 ID/档位/路径唯一性与脚本语法、PS 5.1 的 UTF-8 BOM；
+- AI 工具缓存全部为谨慎档、路径不含 sessions / projects / memories / extensions / worktrees / 凭据等用户数据目录；Codex 只匹配 previous 运行时；
 - 只读遍历的年龄过滤、junction 不跟随、访问错误计数；
 - 只删符合条件的普通文件，保留新文件与占用文件；只读属性旧文件可删、目录不删除；
 - 计划闸门：无 `-UserConfirmed`、空候选、未确认谨慎档、未知 ID 都被拒绝；
 - 创建安全档/谨慎档计划的成功路径与 JSON 字段；
 - 盘符根、Windows/System32、用户根、LocalAppData 根等路径被拒绝。
 
-在本机 Windows 11 / Windows PowerShell 5.1 上已通过 122 项单元测试断言和 32 项端到端断言（后者用隔离的假 `LOCALAPPDATA` 跑完整 scan → plan → preview → clean → preview 流程，不触碰真实缓存），并完成真实只读扫描（含 `-Inventory`）与真实默认预览；未删除任何真实用户缓存。
+在本机 Windows 11 / Windows PowerShell 5.1 上已通过 170 项单元测试断言和 32 项端到端断言（后者用隔离的假 `LOCALAPPDATA` 跑完整 scan → plan → preview → clean → preview 流程，不触碰真实缓存），并完成真实只读扫描（含新增 AI 工具缓存与 `-Inventory`）与真实默认预览；未删除任何真实用户缓存。
 
 ## 设计与限制
 
@@ -168,5 +187,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows-c-drive-cleanu
 ## 开源参考
 
 设计时调研了 2026-12-17 时点的多个开源 Agent Skill，重点参考了它们的安全模型与工程取舍（不是照搬代码）。详见 [references/sources.md](references/sources.md)。
+
+2026-12-19 的桌面版 v0.2.0 优化另参考了 [LightC v2.20.0](https://github.com/Chunyu33/light-c/releases/tag/v2.20.0) 的产品思路。它使用自定义 **LightC Source Available License v1.0**（source-available，不是 OSI 开源），所以本项目没有复制其代码、素材、文案或品牌，只独立实现了兼容的安全缓存思路；评审摘要见 [docs/lightc-review.md](https://github.com/Arctic2520/c-drive-cleaner/blob/main/docs/lightc-review.md)。
 
 本技能自身原创代码采用 MIT License；第三方项目名称与思路仅作来源说明，不包含其代码或商标授权。

@@ -58,6 +58,21 @@ foreach ($t in $catalog) {
 }
 Assert-Equal -Actual (($ids | Select-Object -Unique).Count) -Expected $catalog.Count -Name 'catalog IDs are unique'
 
+Write-Host '== AI cache target guardrails =='
+$aiTargets = @($catalog | Where-Object { $_.Category -eq 'AI 工具缓存' })
+Assert-Equal -Actual $aiTargets.Count -Expected 11 -Name 'AI cache targets present'
+Assert-Equal -Actual (@($aiTargets | Where-Object { $_.Tier -ne 'caution' }).Count) -Expected 0 -Name 'AI cache targets are caution-tier'
+$forbiddenAiPath = '\\sessions(\\|$)|\\memories(\\|$)|\\projects(\\|$)|\\backups(\\|$)|\\worktrees(\\|$)|\\extensions(\\|$)|\\skills(\\|$)|\\plugins(\\|$)|\\attachments(\\|$)|\\storages(\\|$)|\\auth(\\|$)|\\credentials(\\|$)|\\settings(\\|$)'
+$unsafeAiRoots = @()
+foreach ($t in $aiTargets) {
+    foreach ($p in @($t.RootPatterns)) {
+        if ($p -match $forbiddenAiPath) { $unsafeAiRoots += ($t.Id + ':' + $p) }
+    }
+}
+Assert-Equal -Actual $unsafeAiRoots.Count -Expected 0 -Name 'AI cache roots exclude user-data/settings paths'
+$codexTarget = @($aiTargets | Where-Object { $_.Id -eq 'ai-codex-cache' })[0]
+Assert-True -Condition (@($codexTarget.RootPatterns | Where-Object { $_ -match 'codex-primary-runtime\.previous-\*$' }).Count -eq 1) -Name 'Codex only matches previous runtime directories'
+
 Write-Host '== Byte formatting =='
 Assert-Equal -Actual (Format-ByteSize 0) -Expected '0 B' -Name 'zero bytes'
 Assert-True -Condition ((Format-ByteSize 1536) -match 'KB') -Name 'kilobytes formatting'

@@ -8,7 +8,7 @@ $script:CleanupPlanKind = 'windows-c-drive-cleanup-plan'
 function Get-CleanupCatalog {
     # The built-in allowlist. Paths supplied by a scan or plan are NEVER treated as
     # deletion roots: the executor re-resolves every root from this catalog.
-    return @(
+    $catalog = @(
         [pscustomobject]@{
             Id = 'user-temp'
             Title = '用户临时文件'
@@ -211,6 +211,137 @@ function Get-CleanupCatalog {
             Tradeoff = '清理后还原包可能需重新联网查询；不删除依次安装的本地包源。'
         }
     )
+
+    # --- AI developer tool caches (caution) ---------------------------------
+    # Prompted by LightC's AI-tool cleanup idea, independently implemented for
+    # this project's built-in allowlist. Only clearly named cache/log folders
+    # are used as roots. Settings, credentials, sessions, histories, backups,
+    # extensions and worktrees are never included.
+    $electronCacheDirs = @(
+        'Cache', 'CachedData', 'CachedExtensionVSIXs', 'CachedProfilesData',
+        'CachedExtensions', 'Code Cache', 'Crashpad', 'DawnGraphiteCache',
+        'DawnWebGPUCache', 'GPUCache', 'GPUPersistentCache', 'GrShaderCache',
+        'ShaderCache', 'ScriptCache', 'logs'
+    )
+    $aiElectronApps = @(
+        @{
+            Id = 'ai-cursor-cache'; Title = 'Cursor 缓存'; Bases = @('%APPDATA%\Cursor'); Processes = @('Cursor')
+            Description = 'Cursor 的 Electron 缓存、扩展安装包缓存与旧日志。'
+            Tradeoff = '需先退出 Cursor；首次启动或加载扩展会略慢，扩展可能在需要时重新下载。只清缓存目录，不碰扩展本体、设置与工作区。'
+        }
+        @{
+            Id = 'ai-trae-cache'; Title = 'Trae 缓存与旧日志'; Bases = @('%APPDATA%\Trae', '%APPDATA%\Trae CN', '%APPDATA%\TRAE SOLO CN'); Processes = @('Trae', 'Trae CN', 'TRAE SOLO CN')
+            Description = 'Trae 系列（含 CN / SOLO）的 Electron 缓存、扩展安装包缓存与旧日志。'
+            Tradeoff = '需先退出 Trae；首次启动或加载扩展会略慢，旧日志删除后无法用于排障。不碰工作区、扩展本体或设置。'
+        }
+        @{
+            Id = 'ai-windsurf-cache'; Title = 'Windsurf 缓存与旧日志'; Bases = @('%APPDATA%\Windsurf'); Processes = @('Windsurf')
+            Description = 'Windsurf 的 Electron 缓存、扩展包缓存、崩溃转储与旧日志。'
+            Tradeoff = '需先退出 Windsurf；首次启动或加载扩展会略慢，旧日志与崩溃转储删除后无法用于排障。'
+        }
+        @{
+            Id = 'ai-antigravity-cache'; Title = 'Antigravity 缓存'; Bases = @('%APPDATA%\Antigravity'); Processes = @('Antigravity')
+            Description = 'Antigravity 的 Electron 缓存、GPU / 着色器缓存与旧日志。'
+            Tradeoff = '需先退出 Antigravity；首次启动或重建着色器缓存可能略慢。'
+        }
+        @{
+            Id = 'ai-qoder-cache'; Title = 'Qoder 缓存与旧日志'; Bases = @('%APPDATA%\Qoder'); Processes = @('Qoder')
+            Description = 'Qoder 的 Electron 缓存、扩展安装包缓存与旧日志。'
+            Tradeoff = '需先退出 Qoder；首次启动或加载扩展会略慢，扩展包缓存需要时会重新下载。'
+        }
+        @{
+            Id = 'ai-devin-cache'; Title = 'Devin 缓存'; Bases = @('%APPDATA%\devin'); Processes = @('devin')
+            Description = 'Devin 桌面端的 Electron 缓存、GPU 缓存与旧日志。'
+            Tradeoff = '需先退出 Devin；首次启动可能略慢。'
+        }
+        @{
+            Id = 'ai-kiro-cache'; Title = 'Kiro 缓存'; Bases = @('%APPDATA%\Kiro'); Processes = @('Kiro')
+            Description = 'Kiro 的 Electron 缓存、GPU 缓存与旧日志。'
+            Tradeoff = '需先退出 Kiro；首次启动可能略慢。'
+        }
+    )
+    foreach ($app in $aiElectronApps) {
+        $patterns = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($base in @($app.Bases)) {
+            foreach ($sub in $electronCacheDirs) { [void]$patterns.Add($base + '\' + $sub) }
+        }
+        $catalog += [pscustomobject]@{
+            Id = [string]$app.Id
+            Title = [string]$app.Title
+            Tier = 'caution'
+            Category = 'AI 工具缓存'
+            RequiresAdmin = $false
+            RootPatterns = @($patterns.ToArray())
+            ProcessNames = @($app.Processes)
+            Description = [string]$app.Description
+            Tradeoff = [string]$app.Tradeoff
+        }
+    }
+
+    $catalog += [pscustomobject]@{
+        Id = 'ai-claude-code-cache'
+        Title = 'Claude Code 缓存'
+        Tier = 'caution'
+        Category = 'AI 工具缓存'
+        RequiresAdmin = $false
+        RootPatterns = @(
+            '%USERPROFILE%\.claude\cache',
+            '%USERPROFILE%\.claude\shell-snapshots'
+        )
+        ProcessNames = @('claude')
+        Description = 'Claude Code 的 cache 与 shell-snapshots 缓存；不包含会话、项目、设置、插件、技能或备份。'
+        Tradeoff = '建议先退出 Claude Code；缓存与 shell 快照会在需要时重建，不会删除会话记录、项目记忆、技能或配置。'
+    }
+    $catalog += [pscustomobject]@{
+        Id = 'ai-codex-cache'
+        Title = 'Codex 缓存与旧运行时'
+        Tier = 'caution'
+        Category = 'AI 工具缓存'
+        RequiresAdmin = $false
+        RootPatterns = @(
+            '%USERPROFILE%\.codex\cache',
+            '%USERPROFILE%\.codex\.tmp',
+            '%USERPROFILE%\.codex\tmp',
+            '%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime.previous-*'
+        )
+        ProcessNames = @('codex')
+        Description = 'Codex 的 cache、.tmp、tmp，以及 codex-primary-runtime.previous-* 旧运行时。'
+        Tradeoff = '建议先退出 Codex；临时数据与缓存会重建。只匹配带 previous- 前缀的旧运行时，不碰正在使用的当前运行时、sessions、memories 或登录凭据。'
+    }
+
+    $dshDesktopCachePatterns = @('%USERPROFILE%\.dsh\cache')
+    foreach ($sub in $electronCacheDirs) {
+        $dshDesktopCachePatterns += '%APPDATA%\@deepseek-ai\dsh-desktop\' + $sub
+    }
+    $catalog += [pscustomobject]@{
+        Id = 'ai-dsh-cache'
+        Title = 'DeepSeek Harness 缓存'
+        Tier = 'caution'
+        Category = 'AI 工具缓存'
+        RequiresAdmin = $false
+        RootPatterns = @($dshDesktopCachePatterns)
+        ProcessNames = @('DeepSeek Harness')
+        Description = 'DeepSeek Harness 的 .dsh\cache 与桌面端 Electron 缓存、旧日志。'
+        Tradeoff = 'DeepSeek Harness 正在运行时会被跳过。只清缓存与旧日志，不包含 sessions、attachments、skills、profiles、storages 或登录凭据。'
+    }
+    $catalog += [pscustomobject]@{
+        Id = 'ai-workbuddy-cache'
+        Title = 'WorkBuddy 日志与临时缓存'
+        Tier = 'caution'
+        Category = 'AI 工具缓存'
+        RequiresAdmin = $false
+        RootPatterns = @(
+            '%USERPROFILE%\.workbuddy\logs',
+            '%USERPROFILE%\.workbuddy\shell-snapshots',
+            '%USERPROFILE%\.workbuddy\traces',
+            '%LOCALAPPDATA%\WorkBuddy\logs'
+        )
+        ProcessNames = @('WorkBuddy')
+        Description = 'WorkBuddy 的旧日志、shell 快照、执行 traces 与桌面端 logs。'
+        Tradeoff = '需先退出 WorkBuddy；日志与诊断 traces 删除后无法用于排障，其余不影响会话、项目或设置。'
+    }
+
+    return $catalog
 }
 
 function Test-IsAdministrator {

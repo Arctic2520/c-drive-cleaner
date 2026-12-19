@@ -14,6 +14,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Path = System.IO.Path;
 using WpfPath = System.Windows.Shapes.Path;
 
@@ -51,6 +52,7 @@ namespace CDriveCleaner
         private readonly string _invokeScript;
         private readonly ObservableCollection<CandidateVm> _safeVms = new ObservableCollection<CandidateVm>();
         private readonly ObservableCollection<CandidateVm> _cautionVms = new ObservableCollection<CandidateVm>();
+        private readonly ObservableCollection<CandidateVm> _aiVms = new ObservableCollection<CandidateVm>();
 
         private ScanInfo _lastScan;
         private string _lastScanDir;
@@ -61,7 +63,10 @@ namespace CDriveCleaner
         private string _currentPage = "clean";
         private string _operationKind = "";
         private bool _retryInventory;
+        private bool _cancelRequested;
         private Process _activeProcess;
+        private DispatcherTimer _busyTimer;
+        private DateTime _busyStartedUtc;
         private TaskCompletionSource<bool> _dialogTcs;
         private readonly bool _debug = !String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CDRIVE_CLEANER_DEBUG"));
 
@@ -78,8 +83,8 @@ namespace CDriveCleaner
         private Ellipse _healthDot;
         private WpfPath _usageArc;
         private TextBlock _txtSafeStat, _txtSafeCount, _txtCautionStat, _txtCautionCount, _txtManualStat, _txtManualCount;
-        private TextBlock _txtCandidateSummary, _txtSafeCountBadge, _txtCautionCountBadge;
-        private ItemsControl _listSafe, _listCaution;
+        private TextBlock _txtCandidateSummary, _txtSafeCountBadge, _txtCautionCountBadge, _txtAiCountBadge;
+        private ItemsControl _listSafe, _listCaution, _listAi;
         private Border _noCandidatesPanel;
         private TextBlock _txtSelectionCount, _txtSelectionBytes;
 
@@ -92,9 +97,10 @@ namespace CDriveCleaner
 
         // Busy state
         private TextBlock _txtStateTitle, _txtStateSub;
+        private TextBlock _txtStateElapsed;
         private Grid _stateProgress;
         private Border _stateProgressSweep;
-        private Button _btnStateRetry;
+        private Button _btnStateRetry, _btnStateCancel;
 
         // Dialog
         private TextBlock _dlgEyebrow, _dlgTitle, _dlgSubtitle, _dlgHero, _dlgHeroLabel, _dlgBody, _dlgNote;
@@ -168,8 +174,10 @@ namespace CDriveCleaner
             _txtCandidateSummary = Find<TextBlock>("TxtCandidateSummary");
             _txtSafeCountBadge = Find<TextBlock>("TxtSafeCountBadge");
             _txtCautionCountBadge = Find<TextBlock>("TxtCautionCountBadge");
+            _txtAiCountBadge = Find<TextBlock>("TxtAiCountBadge");
             _listSafe = Find<ItemsControl>("ListSafe");
             _listCaution = Find<ItemsControl>("ListCaution");
+            _listAi = Find<ItemsControl>("ListAi");
             _noCandidatesPanel = Find<Border>("NoCandidatesPanel");
             _txtSelectionCount = Find<TextBlock>("TxtSelectionCount");
             _txtSelectionBytes = Find<TextBlock>("TxtSelectionBytes");
@@ -190,9 +198,11 @@ namespace CDriveCleaner
 
             _txtStateTitle = Find<TextBlock>("TxtStateTitle");
             _txtStateSub = Find<TextBlock>("TxtStateSub");
+            _txtStateElapsed = Find<TextBlock>("TxtStateElapsed");
             _stateProgress = Find<Grid>("StateProgress");
             _stateProgressSweep = Find<Border>("StateProgressSweep");
             _btnStateRetry = Find<Button>("BtnStateRetry");
+            _btnStateCancel = Find<Button>("BtnStateCancel");
 
             _dlgEyebrow = Find<TextBlock>("DlgEyebrow");
             _dlgTitle = Find<TextBlock>("DlgTitle");
@@ -208,6 +218,7 @@ namespace CDriveCleaner
 
             _listSafe.ItemsSource = _safeVms;
             _listCaution.ItemsSource = _cautionVms;
+            _listAi.ItemsSource = _aiVms;
             _btnOpenReport.IsEnabled = false;
         }
 
@@ -240,6 +251,7 @@ namespace CDriveCleaner
             _btnInventoryScan.Click += async delegate { if (_busy) { return; } await StartScanAsync(true); };
             _btnStartInventory.Click += async delegate { if (_busy) { return; } await StartScanAsync(true); };
             _btnStateRetry.Click += async delegate { await StartScanAsync(_retryInventory); };
+            _btnStateCancel.Click += OnCancelScanClick;
             _btnDlgPrimary.PreviewMouseLeftButtonDown += delegate { DebugLog("BtnDlgPrimary.PreviewMouseLeftButtonDown"); };
             _btnDlgPrimary.PreviewKeyDown += delegate { DebugLog("BtnDlgPrimary.PreviewKeyDown"); };
             _btnDlgPrimary.Click += delegate
@@ -319,17 +331,25 @@ namespace CDriveCleaner
             SetBusy(includeInventory ? "inventory" : "scan",
                 includeInventory ? "正在深度盘点 C 盘…" : "正在只读扫描 C 盘…",
                 includeInventory
-                    ? "首次可能需要几分钟，取决于磁盘与文件数量。请稍候，不要关闭窗口。"
+                    ? "首次可能需要几分钟，取决于磁盘与文件数量。可随时点「取消扫描」；取消不会修改任何文件。"
                     : "只读取文件大小与元数据，不会修改任何文件。");
+            string outDir = null;
             try
             {
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
-                string outDir = Path.Combine(_dataRoot, "scans", stamp);
+                outDir = Path.Combine(_dataRoot, "scans", stamp);
                 Directory.CreateDirectory(outDir);
                 string args = "-OutputDirectory " + Quote(outDir);
                 if (includeInventory) { args += " -Inventory"; }
                 ProcResult r = await RunPsAsync(_scanScript, args);
                 if (_closing) { return; }
+                if (_cancelRequested)
+                {
+                    TryRemoveScanDirectory(outDir);
+                    ClearBusy();
+                    _txtScanMeta.Text = "已取消扫描 · 未修改任何文件";
+                    return;
+                }
                 string scanJson = Path.Combine(outDir, "scan.json");
                 if (r.ExitCode != 0 || !File.Exists(scanJson))
                 {
@@ -340,6 +360,7 @@ namespace CDriveCleaner
                 _lastScan = scan;
                 _lastScanDir = outDir;
                 ApplyScan(scan);
+                _txtScanMeta.Text += " · 耗时 " + FormatDuration((DateTime.UtcNow - _busyStartedUtc).TotalSeconds);
                 _btnOpenReport.IsEnabled = true;
                 if (includeInventory)
                 {
@@ -351,14 +372,29 @@ namespace CDriveCleaner
             }
             catch (Exception ex)
             {
-                if (!_closing) { ShowErrorState("扫描时出现异常", ex.Message, includeInventory); }
+                if (_cancelRequested)
+                {
+                    TryRemoveScanDirectory(outDir);
+                    ClearBusy();
+                    _txtScanMeta.Text = "已取消扫描 · 未修改任何文件";
+                }
+                else if (!_closing) { ShowErrorState("扫描时出现异常", ex.Message, includeInventory); }
             }
+        }
+
+        private static void TryRemoveScanDirectory(string directory)
+        {
+            if (String.IsNullOrEmpty(directory)) { return; }
+            try { if (Directory.Exists(directory)) { Directory.Delete(directory, true); } }
+            catch { }
         }
 
         private void SetBusy(string kind, string title, string subtitle)
         {
             _busy = true;
             _operationKind = kind;
+            _cancelRequested = false;
+            _busyStartedUtc = DateTime.UtcNow;
             _pageClean.Visibility = Visibility.Collapsed;
             _pageInventory.Visibility = Visibility.Collapsed;
             _statePanel.Visibility = Visibility.Visible;
@@ -367,6 +403,16 @@ namespace CDriveCleaner
             _stateProgress.Visibility = Visibility.Visible;
             StartStateSweep();
             _btnStateRetry.Visibility = Visibility.Collapsed;
+            _btnStateCancel.IsEnabled = true;
+            _btnStateCancel.Visibility = (kind == "scan" || kind == "inventory") ? Visibility.Visible : Visibility.Collapsed;
+            _txtStateElapsed.Visibility = Visibility.Visible;
+            _txtStateElapsed.Text = "已用时 0 秒";
+            if (_busyTimer == null)
+            {
+                _busyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _busyTimer.Tick += OnBusyTimerTick;
+            }
+            _busyTimer.Start();
             _navClean.IsEnabled = false;
             _navInventory.IsEnabled = false;
         }
@@ -374,11 +420,13 @@ namespace CDriveCleaner
         private void ClearBusy()
         {
             _busy = false;
+            _cancelRequested = false;
             _operationKind = "";
             _navClean.IsEnabled = true;
             _navInventory.IsEnabled = true;
             _statePanel.Visibility = Visibility.Collapsed;
             StopStateSweep();
+            StopBusyTimer();
             ApplyPageVisibility();
             UpdateSelectionSummary();
         }
@@ -395,9 +443,37 @@ namespace CDriveCleaner
             _txtStateSub.Text = detail;
             _stateProgress.Visibility = Visibility.Collapsed;
             StopStateSweep();
+            StopBusyTimer();
             _btnStateRetry.Visibility = Visibility.Visible;
             _navClean.IsEnabled = false;
             _navInventory.IsEnabled = false;
+        }
+
+        private void OnBusyTimerTick(object sender, EventArgs e)
+        {
+            if (!_busy) { StopBusyTimer(); return; }
+            _txtStateElapsed.Text = "已用时 " + FormatDuration((DateTime.UtcNow - _busyStartedUtc).TotalSeconds);
+        }
+
+        private void StopBusyTimer()
+        {
+            if (_busyTimer != null) { _busyTimer.Stop(); }
+            _txtStateElapsed.Visibility = Visibility.Collapsed;
+        }
+
+        private void OnCancelScanClick(object sender, RoutedEventArgs e)
+        {
+            if (!_busy || (_operationKind != "scan" && _operationKind != "inventory")) { return; }
+            _cancelRequested = true;
+            _btnStateCancel.IsEnabled = false;
+            _txtStateTitle.Text = "正在取消只读扫描…";
+            _txtStateSub.Text = "马上停止扫描；不会修改或删除任何文件。";
+            try
+            {
+                if (_activeProcess != null && !_activeProcess.HasExited) { _activeProcess.Kill(); }
+            }
+            catch { }
+            DebugLog("Cancel scan requested");
         }
 
         private void StartStateSweep()
@@ -479,6 +555,7 @@ namespace CDriveCleaner
             _lastScan = scan;
             _safeVms.Clear();
             _cautionVms.Clear();
+            _aiVms.Clear();
             long safeTotal = 0;
             long cautionTotal = 0;
             int safeCount = 0;
@@ -490,7 +567,8 @@ namespace CDriveCleaner
                 vm.PropertyChanged += OnCandidatePropertyChanged;
                 if (c.Tier == "caution")
                 {
-                    _cautionVms.Add(vm);
+                    if (c.Category == "AI 工具缓存") { _aiVms.Add(vm); }
+                    else { _cautionVms.Add(vm); }
                     cautionTotal += c.EligibleBytes;
                     cautionCount++;
                 }
@@ -503,10 +581,11 @@ namespace CDriveCleaner
             }
             int safeSelectable = _safeVms.Count(v => v.Selectable);
             int cautionSelectable = _cautionVms.Count(v => v.Selectable);
+            int aiSelectable = _aiVms.Count(v => v.Selectable);
             _txtSafeStat.Text = Fmt.Bytes(safeTotal);
             _txtSafeCount.Text = safeCount + " 项 · 当前可选 " + safeSelectable + " 项";
             _txtCautionStat.Text = Fmt.Bytes(cautionTotal);
-            _txtCautionCount.Text = cautionCount + " 项 · 当前可选 " + cautionSelectable + " 项";
+            _txtCautionCount.Text = cautionCount + " 项 · 当前可选 " + (cautionSelectable + aiSelectable) + " 项";
 
             long manualBytes = 0;
             int manualSized = 0;
@@ -532,9 +611,11 @@ namespace CDriveCleaner
             _txtAdmin.Text = scan.IsAdministrator ? "管理员权限" : "普通权限";
             _txtCandidateSummary.Text = safeCount + " 项安全档 · " + cautionCount + " 项谨慎档";
             _txtSafeCountBadge.Text = "可选 " + safeSelectable + " / " + safeCount;
-            _txtCautionCountBadge.Text = "可选 " + cautionSelectable + " / " + cautionCount;
+            _txtCautionCountBadge.Text = "可选 " + cautionSelectable + " / " + _cautionVms.Count;
+            _txtAiCountBadge.Text = "可选 " + aiSelectable + " / " + _aiVms.Count;
             _safeSectionVisibility(safeCount);
-            _cautionSectionVisibility(cautionCount);
+            _cautionSectionVisibility(_cautionVms.Count);
+            _aiSectionVisibility(_aiVms.Count);
             _noCandidatesPanel.Visibility = (safeCount + cautionCount == 0) ? Visibility.Visible : Visibility.Collapsed;
 
             ApplyVolume(scan);
@@ -553,6 +634,12 @@ namespace CDriveCleaner
         {
             StackPanel cautionSection = Find<StackPanel>("CautionSection");
             if (cautionSection != null) { cautionSection.Visibility = cautionCount > 0 ? Visibility.Visible : Visibility.Collapsed; }
+        }
+
+        private void _aiSectionVisibility(int aiCount)
+        {
+            StackPanel aiSection = Find<StackPanel>("AiSection");
+            if (aiSection != null) { aiSection.Visibility = aiCount > 0 ? Visibility.Visible : Visibility.Collapsed; }
         }
 
         private void ApplyVolume(ScanInfo scan)
@@ -639,6 +726,7 @@ namespace CDriveCleaner
             List<CandidateVm> all = new List<CandidateVm>();
             all.AddRange(_safeVms);
             all.AddRange(_cautionVms);
+            all.AddRange(_aiVms);
             return all;
         }
 

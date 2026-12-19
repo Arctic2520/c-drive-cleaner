@@ -34,7 +34,7 @@
 ### 保留的强项
 
 1. **先只读、后确认**：来自 crrristang 的 privacy-first、zl2237 的扫描/执行分离，以及多数项目的普遍共识。扫描器绝不删除。
-2. **白名单 + 风险分级**：来自 ChenAI-TGF、hello-qingshan、zl2237。简化成 16 个有明确路径的目标 + 安全/谨慎两档 + 只报告系统项。
+2. **白名单 + 风险分级**：来自 ChenAI-TGF、hello-qingshan、zl2237。简化成有明确路径的目标 + 安全/谨慎两档 + 只报告系统项（2026-12-19 增至 27 个，含 11 个 AI 工具缓存谨慎档目标）。
 3. **PlanFile 授权记录**：来自 zl2237。计划只记录 ID 和年龄阈值；执行器重新由内置目录解析路径，比“把扫描输出当配置”更不容易被篡改。
 4. **重解析点/路径防护**：针对 hello-qingshan issue #2 的类型问题，本技能从第一版就跳过所有 reparse point，路径守卫拒绝盘符根、敏感目录及 Windows 内非白名单子树，测试中有 junction 夹具。
 5. **不自动提权**：借鉴多个项目的 UAC 思路，但更保守：非提升时跳过管理员目标，不弹 UAC、不杀进程。
@@ -66,3 +66,9 @@
 - [360 安全技能中心：c-cleaner](https://skillhub.360.com/skills/c-cleaner)
 - [360 安全技能中心：Win Disk Cleaner](https://skillhub.360.com/skills/guge0/win-disk-cleaner)
 - [Skills.sh 安全审计页：pengggxp/skills/windows-c-drive-cleanup](https://www.skills.sh/pengggxp/skills/windows-c-drive-cleanup/security/agent-trust-hub)（另一条同类 skill 的第三方审计，仅供参考）
+
+## 补充：非开源产品参考（2026-12-19）
+
+[Chunyu33/light-c v2.20.0](https://github.com/Chunyu33/light-c/releases/tag/v2.20.0) 是桌面版 v0.2.0 的产品体验参考（例如 AI 工具缓存、扫描取消/计时、单实例）。它采用自定义的 **LightC Source Available License v1.0**，**不是 OSI 认可的开源许可证**；GitHub 将其许可证标为 `Other` / `NOASSERTION`。按该许可证，未经书面许可不得再分发修改版或编译产物，也不得商业化或使用其品牌为修改版背书。
+
+因此本技能只借鉴不受版权保护的产品思路：没有复制 LightC 的源代码、素材、文案或品牌，也没有分发其修改版。新增的 AI 工具缓存目标、路径守卫、测试与文档均为本仓库独立实现和应用；评审摘要见仓库 `docs/lightc-review.md`。本技能自身仍以 MIT 发布。
